@@ -9,7 +9,7 @@ import { loadRhwp, parseArgs, loadImage, renderPages, mm2hu, hu2mm } from './lib
 const args = parseArgs(process.argv.slice(2), ['no-keep']);
 const input = args._[0];
 if (!input) {
-  console.error('사용법: node md2hwp.mjs 입력.md [-o 출력.hwp] [--max-pages N] [--render 폴더] [--base-dir 폴더]');
+  console.error('사용법: node md2hwp.mjs 입력.md [-o 출력.hwp|.hwpx] [--max-pages N] [--render 폴더] [--base-dir 폴더] [--no-keep]');
   process.exit(1);
 }
 const outPath = path.resolve(args.out || input.replace(/\.(md|markdown|txt)$/i, '') + '.hwp');
@@ -42,6 +42,10 @@ const O = {
   margins: fm.margins || null, // "20" | "20 25" (위아래 좌우) | "20 15 25 25" (위 아래 왼쪽 오른쪽), mm
   headerFill: fm.table_header_fill || '#F2F2F2',
   bullet: fm.bullet || '•',
+  // 쪽 번호: true/center → 아래 가운데 "- 1 -", right → 아래 오른쪽 "1"
+  pageNumbers: /^(true|yes|1|on|center)$/i.test(fm.page_numbers || '') ? 'center' : /^right$/i.test(fm.page_numbers || '') ? 'right' : null,
+  header: fm.header || null, // 머리말 글자 (모든 쪽, 오른쪽 정렬, 작은 회색)
+  footer: fm.footer || null, // 꼬리말 글자 (모든 쪽, 왼쪽 정렬 — 가운데 쪽 번호와 겹치지 않게)
 };
 
 const isSpecial = (l) => /^\s*(#{1,6}\s|!\[|\||[-*+]\s|\d+[.)]\s|>|<!--|<sub>)/i.test(l) || /^\s*(-{3,}|\*{3,}|_{3,})\s*$/.test(l) || /^\\(newpage|pagebreak)\s*$/.test(l.trim());
@@ -182,7 +186,9 @@ blocks.forEach((b, i) => {
 const fontId = doc.findOrCreateFontId(O.font);
 const bulletIds = [doc.ensureDefaultBullet(O.bullet), doc.ensureDefaultBullet('◦')];
 const S = Math.round(O.size * 100); // 글자 크기 단위: 1/100pt
-const P = (pt) => Math.round(pt * 200); // 문단 간격·여백 단위: HWP 내부값(1pt = 200)
+// 문단 간격·여백 단위: HWP 내부값(1pt = 200). 반드시 짝수 — 홀수(예: -2457)를 주면 rhwp가 내어쓰기·왼쪽 여백을
+// 엉뚱하게(약 48pt 더) 밀어 버린다. 그래서 0.5pt 단위로 반올림해 늘 짝수가 되게 한다.
+const P = (pt) => Math.round(pt * 100) * 2;
 const V = (pt) => P(pt * (O.compact ? 0.55 : 1)); // 문단 위아래 간격 (compact면 좁게)
 
 const charOf = {
@@ -196,7 +202,7 @@ const charOf = {
   quote: { fontSize: S, textColor: '#555555' },
   caption: { fontSize: Math.max(800, Math.round(S * 0.78)), textColor: '#888888' },
 };
-const numIndentPt = (num) => O.size * (0.55 * String(num).length + 0.62); // "12. " 폭 근사
+const numIndentPt = (num) => O.size * (0.55 * String(num).length + 0.76); // "12. " 폭 근사 (서식을 넣은 뒤 실제로 재서 고친다)
 
 function paraOf(b, i) {
   const ls = O.lineSpacing;
@@ -207,7 +213,10 @@ function paraOf(b, i) {
     case 'h2': p = { alignment: 'left', spacingBefore: first ? 0 : V(12), spacingAfter: V(4), lineSpacing: 130, keepWithNext: true }; break;
     case 'h3': p = { alignment: 'left', spacingBefore: first ? 0 : V(8), spacingAfter: V(3), lineSpacing: 140, keepWithNext: true }; break;
     case 'h4': p = { alignment: 'left', spacingBefore: first ? 0 : V(6), spacingAfter: V(2), lineSpacing: ls, keepWithNext: true }; break;
-    case 'bullet': p = { alignment: 'left', spacingBefore: 0, spacingAfter: V(2), lineSpacing: ls, headType: 'Bullet', numberingId: bulletIds[b.level], marginLeft: P(12 + 14 * b.level), indent: -P(6) }; break;
+    // 글머리표 정의가 한/글 기본값 '자동 내어쓰기'라서 둘째 줄은 저절로 기호 뒤 글자에 맞춰진다.
+    // 여기에 내어쓰기(indent)를 더 주면 그만큼 둘째 줄이 오른쪽으로 밀리므로 0으로 둔다.
+    // 둘째 단계 기호는 첫 단계 글자 시작(기호 + 간격 ≈ 글자 크기의 1.5배) 아래에 오게 한다.
+    case 'bullet': p = { alignment: 'left', spacingBefore: 0, spacingAfter: V(2), lineSpacing: ls, headType: 'Bullet', numberingId: bulletIds[b.level], marginLeft: P(12 + 1.5 * O.size * b.level), indent: 0 }; break;
     case 'num': p = { alignment: 'left', spacingBefore: 0, spacingAfter: V(3), lineSpacing: ls, marginLeft: P(12 + 14 * b.level), indent: -P(numIndentPt(b.num)) }; break;
     case 'quote': p = { alignment: 'left', spacingBefore: V(2), spacingAfter: V(6), lineSpacing: ls, marginLeft: P(12) }; break;
     case 'caption': p = { alignment: 'center', spacingBefore: V(2), spacingAfter: V(8), lineSpacing: 130 }; break;
@@ -228,6 +237,30 @@ blocks.forEach((b, i) => {
   ok(doc.applyCharFormat(0, i, 0, b.plain.length, JSON.stringify({ fontId, ...(charOf[b.kind] || charOf.para) })), `글자 서식 ${i}`);
   for (const r of b.runs) ok(doc.applyCharFormat(0, i, r.s, r.e, JSON.stringify(runProps(r))), `굵게/기울임 ${i}`);
 });
+
+// 번호 목록: "1. " 다음 글자가 실제로 놓인 자리를 재서, 둘째 줄부터 그 자리에 맞춘다(내어쓰기).
+// getCursorRect의 x는 96dpi 픽셀이라 0.75를 곱하면 pt.
+blocks.forEach((b, i) => {
+  if (b.kind !== 'num') return;
+  const pre = String(b.num).length + 2;
+  const x0 = JSON.parse(doc.getCursorRect(0, i, 0)).x, x1 = JSON.parse(doc.getCursorRect(0, i, pre)).x;
+  if (x1 > x0) ok(doc.applyParaFormat(0, i, JSON.stringify({ indent: -P((x1 - x0) * 0.75) })), `번호 내어쓰기 ${i}`);
+});
+
+// 머리말·꼬리말(모든 쪽, apply_to 0 = 양 쪽)과 쪽 번호
+const headerFooter = (isHeader, text, alignment) => {
+  const { plain } = inline(text);
+  if (!plain) return;
+  const what = isHeader ? '머리말' : '꼬리말';
+  ok(doc.createHeaderFooter(0, isHeader, 0), what);
+  ok(doc.insertTextInHeaderFooter(0, isHeader, 0, 0, 0, plain), `${what} 글자`);
+  ok(doc.applyParaFormatInHf(0, isHeader, 0, 0, JSON.stringify({ alignment })), `${what} 정렬`);
+  ok(doc.applyCharFormatInHeaderFooter(0, isHeader, 0, 0, 0, 0, plain.length, JSON.stringify({ fontId, fontSize: Math.round(S * 0.8), textColor: '#888888' })), `${what} 서식`);
+};
+if (O.header) headerFooter(true, O.header, 'right');
+if (O.footer) headerFooter(false, O.footer, 'left');
+// position 5 = 아래 가운데, 6 = 아래 오른쪽 / format 0 = 1,2,3 / dash = "- 1 -"
+if (O.pageNumbers) ok(doc.setPageNumberPosition(0, O.pageNumbers === 'right' ? 6 : 5, 0, O.pageNumbers === 'center'), '쪽 번호');
 
 // ---------- 4. 그림 · 표 ----------
 let nPics = 0, nTables = 0;

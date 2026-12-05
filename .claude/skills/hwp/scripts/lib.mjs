@@ -117,19 +117,42 @@ function runChrome(args) {
   if (!exe) throw new Error('크롬/Chromium을 찾지 못했어요. CHROME 환경변수에 실행 파일 경로를 넣어 주세요.');
   // 주의: --user-data-dir로 새 프로필을 주면 이 맥에서 헤드리스 크롬이 멈춘다(키체인 대기로 보임). 프로필은 지정하지 않는다.
   try {
-    execFileSync(exe, ['--headless', '--disable-gpu', '--hide-scrollbars', '--use-mock-keychain', ...args], { stdio: 'ignore', timeout: 90000 });
+    // --allow-file-access-from-files: 내려받아 둔 글꼴(file://)을 file:// 쪽 그림에서 읽게 한다.
+    execFileSync(exe, ['--headless', '--disable-gpu', '--hide-scrollbars', '--use-mock-keychain', '--allow-file-access-from-files', ...args], { stdio: 'ignore', timeout: 90000 });
   } catch (e) {
     throw new Error(`크롬 실행이 실패하거나 90초 안에 끝나지 않았어요 (${e.code || e.signal || e.message})`);
   }
 }
 
-// rhwp 사이트와 같은 함초롬 웹폰트(눈누 CDN). 오프라인이면 시스템 글꼴로 대신 그려진다.
-const FONT_CSS = `
-@font-face{font-family:'함초롬돋움';src:url(https://cdn.jsdelivr.net/gh/projectnoonnu/noonfonts_four@1.0/HCRDotum.woff) format('woff')}
-@font-face{font-family:'HCR Dotum';src:url(https://cdn.jsdelivr.net/gh/projectnoonnu/noonfonts_four@1.0/HCRDotum.woff) format('woff')}
-@font-face{font-family:'함초롬바탕';src:url(https://cdn.jsdelivr.net/gh/projectnoonnu/noonfonts_2104@1.0/HANBatang.woff) format('woff')}
-@font-face{font-family:'HCR Batang';src:url(https://cdn.jsdelivr.net/gh/projectnoonnu/noonfonts_2104@1.0/HANBatang.woff) format('woff')}
-`;
+// rhwp 사이트와 같은 함초롬 웹폰트(눈누 CDN, 각 10MB 안팎). 크롬을 쪽마다 새로 띄우면 매번 다시 받으므로
+// 처음 한 번 ~/Library/Caches/hwp-skill-fonts 에 받아 두고 쓴다. 못 받으면 CDN 주소를 그대로 쓰고,
+// 그것도 안 되면(오프라인) 시스템 글꼴로 대신 그려진다 — 쪽 나눔은 rhwp가 정하므로 달라지지 않는다.
+const FONT_CACHE = path.join(os.homedir(), 'Library', 'Caches', 'hwp-skill-fonts');
+const WEB_FONTS = [
+  { names: ['함초롬돋움', 'HCR Dotum'], file: 'HCRDotum.woff', url: 'https://cdn.jsdelivr.net/gh/projectnoonnu/noonfonts_four@1.0/HCRDotum.woff' },
+  { names: ['함초롬바탕', 'HCR Batang'], file: 'HCRBatang.woff', url: 'https://cdn.jsdelivr.net/gh/projectnoonnu/noonfonts_2104@1.0/HANBatang.woff' },
+];
+let fontCssMemo = null;
+function fontCss() {
+  if (fontCssMemo) return fontCssMemo;
+  const rules = [];
+  for (const f of WEB_FONTS) {
+    const local = path.join(FONT_CACHE, f.file);
+    if (!fs.existsSync(local)) {
+      try {
+        fs.mkdirSync(FONT_CACHE, { recursive: true });
+        execFileSync('curl', ['-fsSL', '--max-time', '180', '-o', `${local}.part`, f.url], { stdio: 'ignore' });
+        if (fs.readFileSync(`${local}.part`).subarray(0, 4).toString('latin1') !== 'wOFF') throw new Error('not woff');
+        fs.renameSync(`${local}.part`, local);
+      } catch {
+        fs.rmSync(`${local}.part`, { force: true });
+      }
+    }
+    const src = fs.existsSync(local) ? pathToFileURL(local).href : f.url;
+    for (const n of f.names) rules.push(`@font-face{font-family:'${n}';src:url(${src}) format('woff')}`);
+  }
+  return (fontCssMemo = rules.join('\n'));
+}
 
 const svgSize = (svg) => {
   const w = /<svg[^>]*\swidth="([\d.]+)"/.exec(svg); const h = /<svg[^>]*\sheight="([\d.]+)"/.exec(svg);
@@ -147,7 +170,7 @@ export function renderPages(doc, dir) {
     const { w, h } = svgSize(svg);
     thumb = { w: 400, h: Math.round((400 * h) / w) };
     const html = path.join(dir, `.page-${p + 1}.html`);
-    fs.writeFileSync(html, `<!DOCTYPE html><html><head><meta charset="utf-8"><style>${FONT_CSS}html,body{margin:0;background:#fff}svg{display:block}</style></head><body>${svg}</body></html>`);
+    fs.writeFileSync(html, `<!DOCTYPE html><html><head><meta charset="utf-8"><style>${fontCss()}html,body{margin:0;background:#fff}svg{display:block}</style></head><body>${svg}</body></html>`);
     const png = path.join(dir, `page-${p + 1}.png`);
     runChrome([`--window-size=${w},${h}`, `--screenshot=${png}`, '--virtual-time-budget=8000', pathToFileURL(html).href]);
     fs.rmSync(html, { force: true });
@@ -173,7 +196,7 @@ export function printPdf(doc, outPdf) {
   for (let p = 0; p < n; p++) pages.push(`<div class="pg">${doc.renderPageSvg(p)}</div>`);
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'hwp-pdf-'));
   const html = path.join(dir, 'print.html');
-  fs.writeFileSync(html, `<!DOCTYPE html><html><head><meta charset="utf-8"><style>${FONT_CSS}
+  fs.writeFileSync(html, `<!DOCTYPE html><html><head><meta charset="utf-8"><style>${fontCss()}
 @page{size:${wmm}mm ${hmm}mm;margin:0}html,body{margin:0}
 .pg{width:${wmm}mm;height:${hmm}mm;overflow:hidden;break-after:page}.pg:last-child{break-after:auto}
 .pg svg{width:${wmm}mm;height:${hmm}mm;display:block}</style></head><body>${pages.join('')}</body></html>`);
