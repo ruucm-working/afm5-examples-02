@@ -1,12 +1,12 @@
 #!/usr/bin/env node
 // 마크다운(+맨 위 설정)을 한글 HWP(또는 HWPX) 파일로 만든다.
-// 사용법:  node md2hwp.mjs 입력.md [-o 출력.hwp|.hwpx] [--max-pages N] [--render 폴더] [--base-dir 그림기준폴더]
+// 사용법:  node md2hwp.mjs 입력.md [-o 출력.hwp|.hwpx] [--max-pages N] [--render 폴더] [--base-dir 그림기준폴더] [--no-keep]
 // 지원 문법과 설정: ../references/markdown-format.md
 import fs from 'fs';
 import path from 'path';
 import { loadRhwp, parseArgs, loadImage, renderPages, mm2hu, hu2mm } from './lib.mjs';
 
-const args = parseArgs(process.argv.slice(2));
+const args = parseArgs(process.argv.slice(2), ['no-keep']);
 const input = args._[0];
 if (!input) {
   console.error('사용법: node md2hwp.mjs 입력.md [-o 출력.hwp] [--max-pages N] [--render 폴더] [--base-dir 폴더]');
@@ -32,7 +32,8 @@ const [fm, body] = (() => {
 const O = {
   font: fm.font || '함초롬돋움',
   size: +fm.size || 11, // 본문 pt
-  lineSpacing: +fm.line_spacing || 160, // %
+  compact: /^(true|yes|1|on)$/i.test(fm.compact || ''), // 한 장짜리용: 문단 사이 간격을 좁힘
+  lineSpacing: +fm.line_spacing || (/^(true|yes|1|on)$/i.test(fm.compact || '') ? 145 : 160), // %
   color: fm.color || '#222222', // 본문 글자색
   accent: fm.accent || fm.color || '#222222', // ## 제목 색
   titleColor: fm.title_color || fm.color || '#222222', // # 제목 색
@@ -149,6 +150,10 @@ for (const b of blocks) {
   if (b.kind === 'table') b.cellInl = b.rows.map((r) => r.map(inline));
   const inl = b.text !== undefined ? inline(b.text) : { plain: '', runs: [] };
   b.plain = inl.plain; b.runs = inl.runs;
+  // "**메인**"처럼 짧은 줄 전체가 굵게면 작은 제목(h4)으로 본다 → 다음 내용과 같은 쪽에 붙는다.
+  if (b.kind === 'para' && b.plain.length <= 40 && b.runs.length === 1 && b.runs[0].bold && b.runs[0].s === 0 && b.runs[0].e === b.plain.length) {
+    b.kind = 'h4'; b.runs = [];
+  }
 }
 if (!blocks.length) { console.error('내용이 비어 있어요.'); process.exit(1); }
 
@@ -178,6 +183,7 @@ const fontId = doc.findOrCreateFontId(O.font);
 const bulletIds = [doc.ensureDefaultBullet(O.bullet), doc.ensureDefaultBullet('◦')];
 const S = Math.round(O.size * 100); // 글자 크기 단위: 1/100pt
 const P = (pt) => Math.round(pt * 200); // 문단 간격·여백 단위: HWP 내부값(1pt = 200)
+const V = (pt) => P(pt * (O.compact ? 0.55 : 1)); // 문단 위아래 간격 (compact면 좁게)
 
 const charOf = {
   h1: { fontSize: Math.round(S * 1.75), bold: true, textColor: O.titleColor },
@@ -197,17 +203,17 @@ function paraOf(b, i) {
   const first = i === 0;
   let p;
   switch (b.kind) {
-    case 'h1': p = { alignment: 'left', spacingBefore: first ? 0 : P(10), spacingAfter: P(6), lineSpacing: 130, keepWithNext: true }; break;
-    case 'h2': p = { alignment: 'left', spacingBefore: first ? 0 : P(12), spacingAfter: P(4), lineSpacing: 130, keepWithNext: true }; break;
-    case 'h3': p = { alignment: 'left', spacingBefore: first ? 0 : P(8), spacingAfter: P(3), lineSpacing: 140, keepWithNext: true }; break;
-    case 'h4': p = { alignment: 'left', spacingBefore: first ? 0 : P(6), spacingAfter: P(2), lineSpacing: ls, keepWithNext: true }; break;
-    case 'bullet': p = { alignment: 'left', spacingBefore: 0, spacingAfter: P(2), lineSpacing: ls, headType: 'Bullet', numberingId: bulletIds[b.level], marginLeft: P(12 + 14 * b.level), indent: -P(6) }; break;
-    case 'num': p = { alignment: 'left', spacingBefore: 0, spacingAfter: P(3), lineSpacing: ls, marginLeft: P(12 + 14 * b.level), indent: -P(numIndentPt(b.num)) }; break;
-    case 'quote': p = { alignment: 'left', spacingBefore: P(2), spacingAfter: P(6), lineSpacing: ls, marginLeft: P(12) }; break;
-    case 'caption': p = { alignment: 'center', spacingBefore: P(2), spacingAfter: P(8), lineSpacing: 130 }; break;
-    case 'pic': p = { alignment: 'center', spacingBefore: P(4), spacingAfter: blocks[i + 1]?.kind === 'caption' ? 0 : P(6), lineSpacing: 100 }; break;
-    case 'table': p = { alignment: 'center', spacingBefore: P(4), spacingAfter: P(8), lineSpacing: 100 }; break;
-    default: p = { alignment: 'justify', spacingBefore: 0, spacingAfter: P(6), lineSpacing: ls };
+    case 'h1': p = { alignment: 'left', spacingBefore: first ? 0 : V(10), spacingAfter: V(6), lineSpacing: 130, keepWithNext: true }; break;
+    case 'h2': p = { alignment: 'left', spacingBefore: first ? 0 : V(12), spacingAfter: V(4), lineSpacing: 130, keepWithNext: true }; break;
+    case 'h3': p = { alignment: 'left', spacingBefore: first ? 0 : V(8), spacingAfter: V(3), lineSpacing: 140, keepWithNext: true }; break;
+    case 'h4': p = { alignment: 'left', spacingBefore: first ? 0 : V(6), spacingAfter: V(2), lineSpacing: ls, keepWithNext: true }; break;
+    case 'bullet': p = { alignment: 'left', spacingBefore: 0, spacingAfter: V(2), lineSpacing: ls, headType: 'Bullet', numberingId: bulletIds[b.level], marginLeft: P(12 + 14 * b.level), indent: -P(6) }; break;
+    case 'num': p = { alignment: 'left', spacingBefore: 0, spacingAfter: V(3), lineSpacing: ls, marginLeft: P(12 + 14 * b.level), indent: -P(numIndentPt(b.num)) }; break;
+    case 'quote': p = { alignment: 'left', spacingBefore: V(2), spacingAfter: V(6), lineSpacing: ls, marginLeft: P(12) }; break;
+    case 'caption': p = { alignment: 'center', spacingBefore: V(2), spacingAfter: V(8), lineSpacing: 130 }; break;
+    case 'pic': p = { alignment: 'center', spacingBefore: V(4), spacingAfter: blocks[i + 1]?.kind === 'caption' ? 0 : V(6), lineSpacing: 100 }; break;
+    case 'table': p = { alignment: 'center', spacingBefore: V(4), spacingAfter: V(8), lineSpacing: 100 }; break;
+    default: p = { alignment: 'justify', spacingBefore: 0, spacingAfter: V(6), lineSpacing: ls };
   }
   if (b.align) p.alignment = b.align;
   if (b.pageBreak) p.pageBreakBefore = true;
@@ -228,9 +234,9 @@ let nPics = 0, nTables = 0;
 blocks.forEach((b, i) => {
   if (b.kind === 'pic') {
     const t = b.title || '';
-    let w = TW;
+    let w = mm2hu(O.imageWidth || 120); // 기본 120mm (본문 폭보다 넓으면 본문 폭)
     const mmM = /(\d+(?:\.\d+)?)\s*mm/i.exec(t), pctM = /(\d+(?:\.\d+)?)\s*%/.exec(t);
-    if (mmM) w = mm2hu(+mmM[1]); else if (pctM) w = Math.round((TW * +pctM[1]) / 100); else if (O.imageWidth) w = mm2hu(O.imageWidth);
+    if (mmM) w = mm2hu(+mmM[1]); else if (pctM) w = Math.round((TW * +pctM[1]) / 100);
     w = Math.min(w, TW);
     let h = Math.round((w * b.img.h) / b.img.w);
     const maxH = Math.round(BH * 0.6);
@@ -270,14 +276,42 @@ blocks.forEach((b, i) => {
   }
 });
 
-// ---------- 5. 저장 + 다시 열어 확인 ----------
+// ---------- 5. 쪽 끝에 홀로 남는 제목·그림·한두 줄 막기 ----------
+// rhwp 조판은 '다음 문단과 함께'·'문단 보호'를 따르지 않는다. 그래서 직접 확인해서 고친다.
+//  (가) 제목(또는 캡션이 딸린 그림)이 다음 블록과 다른 쪽에 놓이면 → 그 제목 묶음 앞에서 쪽을 나눈다.
+//  (나) 짧은 문단(220자 이하)이 두 쪽에 걸치면 → 바로 앞의 제목·그림과 함께 다음 쪽으로 보낸다.
+// 이미 쪽 맨 위에 있는 묶음은 옮겨도 소용없으니 둔다. --no-keep 으로 끌 수 있다.
+let autoBreaks = 0;
+if (!args['no-keep']) {
+  const sticky = (k) => /^h[1-4]$/.test(blocks[k].kind) || (blocks[k].kind === 'pic' && blocks[k + 1]?.kind === 'caption');
+  const pageOf = (k) => JSON.parse(doc.getPageOfPosition(0, k)).page;
+  const endPageOf = (k) => (blocks[k].plain ? JSON.parse(doc.getCursorRect(0, k, blocks[k].plain.length)).pageIndex : pageOf(k));
+  const shortText = (k) => ['para', 'num', 'bullet', 'quote', 'caption'].includes(blocks[k].kind) && blocks[k].plain.length > 0 && blocks[k].plain.length <= 220;
+  for (let guard = 0; guard < 80; guard++) {
+    let changed = false;
+    for (let i = 0; i < blocks.length && !changed; i++) {
+      const a = i < blocks.length - 1 && sticky(i) && pageOf(i) !== pageOf(i + 1);
+      const b = !a && shortText(i) && endPageOf(i) !== pageOf(i);
+      if (!a && !b) continue;
+      const p = pageOf(i);
+      let j = i;
+      while (j > 0 && (sticky(j - 1) || (b && blocks[j - 1].kind === 'pic')) && pageOf(j - 1) === p) j--;
+      if (j === 0 || blocks[j].pageBreak || pageOf(j - 1) !== pageOf(j)) continue;
+      ok(doc.applyParaFormat(0, j, JSON.stringify({ pageBreakBefore: true })), '자동 쪽 나눔');
+      blocks[j].pageBreak = true; autoBreaks++; changed = true;
+    }
+    if (!changed) break;
+  }
+}
+
+// ---------- 6. 저장 + 다시 열어 확인 ----------
 const bytes = /\.hwpx$/i.test(outPath) ? doc.exportHwpx() : doc.exportHwp();
 fs.mkdirSync(path.dirname(outPath), { recursive: true });
 fs.writeFileSync(outPath, bytes);
 const re = new HwpDocument(new Uint8Array(fs.readFileSync(outPath)));
 const pages = re.pageCount();
 const report = {
-  output: outPath, pages, paragraphs: re.getParagraphCount(0), pictures: nPics, tables: nTables,
+  output: outPath, pages, paragraphs: re.getParagraphCount(0), pictures: nPics, tables: nTables, autoPageBreaks: autoBreaks,
   page: `${hu2mm(page.width)}x${hu2mm(page.height)}mm, 여백 위${hu2mm(page.marginTop)} 아래${hu2mm(page.marginBottom)} 왼${hu2mm(page.marginLeft)} 오른${hu2mm(page.marginRight)}mm`,
   font: O.font, size: O.size, warnings,
 };

@@ -115,12 +115,11 @@ export function findChrome() {
 function runChrome(args) {
   const exe = findChrome();
   if (!exe) throw new Error('크롬/Chromium을 찾지 못했어요. CHROME 환경변수에 실행 파일 경로를 넣어 주세요.');
-  const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'hwp-chrome-'));
+  // 주의: --user-data-dir로 새 프로필을 주면 이 맥에서 헤드리스 크롬이 멈춘다(키체인 대기로 보임). 프로필은 지정하지 않는다.
   try {
-    execFileSync(exe, ['--headless', '--disable-gpu', '--hide-scrollbars', '--no-first-run', '--no-default-browser-check',
-      `--user-data-dir=${profile}`, ...args], { stdio: 'ignore', timeout: 180000 });
-  } finally {
-    fs.rmSync(profile, { recursive: true, force: true });
+    execFileSync(exe, ['--headless', '--disable-gpu', '--hide-scrollbars', '--use-mock-keychain', ...args], { stdio: 'ignore', timeout: 90000 });
+  } catch (e) {
+    throw new Error(`크롬 실행이 실패하거나 90초 안에 끝나지 않았어요 (${e.code || e.signal || e.message})`);
   }
 }
 
