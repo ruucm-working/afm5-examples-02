@@ -1,0 +1,66 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>3주차 첫 페이지</title>
+  <style>
+    body {
+      font-family: -apple-system, "Apple SD Gothic Neo", "Noto Sans KR", sans-serif;
+      max-width: 680px;
+      margin: 60px auto;
+      padding: 0 20px;
+      line-height: 1.7;
+      color: #fff;
+      background: #d32f2f;
+    }
+    h1 { font-size: 2rem; margin-bottom: 0.2em; }
+    .subtitle { color: rgba(255,255,255,0.85); margin-top: 0; }
+    h2 { margin-top: 2em; font-size: 1.3rem; }
+    button {
+      margin-top: 1.5em;
+      padding: 12px 28px;
+      font-size: 1rem;
+      font-weight: 600;
+      color: #d32f2f;
+      background: #fff;
+      border: none;
+      border-radius: 8px;
+      cursor: pointer;
+    }
+    button:hover { background: #ffe5e5; }
+    footer { margin-top: 4em; font-size: 0.85rem; color: rgba(255,255,255,0.75); }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>안녕하세요, 3주차입니다</h1>
+    <p class="subtitle">제목과 본문이 있는 간단한 웹페이지</p>
+  </header>
+
+  <main>
+    <h2>이 페이지는요</h2>
+    <p>
+      HTML 파일 하나로 만든 아주 간단한 페이지입니다.
+      제목(h1), 소제목(h2), 본문(p)으로 이루어져 있어요.
+    </p>
+
+    <h2>오늘 해볼 것</h2>
+    <ul>
+      <li>제목 글자를 바꿔 보기</li>
+      <li>본문에 내 이야기 한 문단 써 보기</li>
+      <li>색이나 글자 크기를 바꿔 보기</li>
+    </ul>
+
+    <button id="hello-btn">눌러 보세요</button>
+  </main>
+
+  <footer>week-3 · index.html</footer>
+
+  <script>
+    document.getElementById("hello-btn").addEventListener("click", function () {
+      alert("버튼을 눌렀어요! 🎉");
+    });
+  </script>
+</body>
+</html>

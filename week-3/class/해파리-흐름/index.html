@@ -1,0 +1,1623 @@
+<!DOCTYPE html>
+<!--
+    맥동 표류 (Pulsed Drift) — 해파리의 바다
+    algorithmic-art viewer 템플릿을 바탕으로 만든 p5.js 생성 예술.
+    고정: 레이아웃, 브랜딩, 시드 탐색, 액션 버튼
+    변경: 알고리즘, 파라미터, 슬라이더
+-->
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>해파리의 바다</title>
+    <meta name="claude:search" content="해파리 무리가 어두운 바닷속을 맥동하며 떠오르는 p5.js 생성 예술 애니메이션입니다. 슬라이더로 해파리 색조, 색 퍼짐, 빛 세기, 바다 색, 흐름 속도, 해류 세기, 해파리 수, 촉수 길이를 바꾸고 시드를 넘겨 다른 무리를 볼 수 있습니다. 캔버스를 끌면 물이 휘저어집니다. 디지털 수족관이나 생물발광 스크린세이버와 비슷합니다.">
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/p5.js/1.7.0/p5.min.js"></script>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600&family=Lora:wght@400;500&display=swap" rel="stylesheet">
+    <style>
+        /* Anthropic Brand Colors */
+        :root {
+            --anthropic-dark: #141413;
+            --anthropic-light: #faf9f5;
+            --anthropic-mid-gray: #b0aea5;
+            --anthropic-light-gray: #e8e6dc;
+            --anthropic-orange: #d97757;
+            --anthropic-blue: #6a9bcc;
+            --anthropic-green: #788c5d;
+        }
+
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: 'Poppins', 'Apple SD Gothic Neo', 'Malgun Gothic', 'Noto Sans KR', sans-serif;
+            background: linear-gradient(135deg, var(--anthropic-light) 0%, #f5f3ee 100%);
+            min-height: 100vh;
+            color: var(--anthropic-dark);
+        }
+
+        .container {
+            display: flex;
+            min-height: 100vh;
+            padding: 20px;
+            gap: 20px;
+        }
+
+        /* Sidebar */
+        .sidebar {
+            width: 320px;
+            flex-shrink: 0;
+            background: rgba(255, 255, 255, 0.95);
+            backdrop-filter: blur(10px);
+            padding: 24px;
+            border-radius: 12px;
+            box-shadow: 0 10px 30px rgba(20, 20, 19, 0.1);
+            overflow-y: auto;
+            overflow-x: hidden;
+        }
+
+        .sidebar h1 {
+            font-family: 'Lora', 'Apple SD Gothic Neo', 'Malgun Gothic', serif;
+            font-size: 24px;
+            font-weight: 500;
+            color: var(--anthropic-dark);
+            margin-bottom: 8px;
+        }
+
+        .sidebar .subtitle {
+            color: var(--anthropic-mid-gray);
+            font-size: 14px;
+            margin-bottom: 32px;
+            line-height: 1.5;
+        }
+
+        /* Control Sections */
+        .control-section {
+            margin-bottom: 32px;
+        }
+
+        .control-section h3 {
+            font-size: 16px;
+            font-weight: 600;
+            color: var(--anthropic-dark);
+            margin-bottom: 16px;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+
+        .control-section h3::before {
+            content: '•';
+            color: var(--anthropic-orange);
+            font-weight: bold;
+        }
+
+        /* Seed Controls */
+        .seed-input {
+            width: 100%;
+            background: var(--anthropic-light);
+            padding: 12px;
+            border-radius: 8px;
+            font-family: 'Courier New', monospace;
+            font-size: 16px;
+            margin-bottom: 12px;
+            border: 1px solid var(--anthropic-light-gray);
+            text-align: center;
+        }
+
+        .seed-input:focus {
+            outline: none;
+            border-color: var(--anthropic-orange);
+            box-shadow: 0 0 0 2px rgba(217, 119, 87, 0.1);
+            background: white;
+        }
+
+        .seed-controls {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 8px;
+            margin-bottom: 8px;
+        }
+
+        .regen-button {
+            margin-bottom: 0;
+        }
+
+        /* Parameter Controls */
+        .control-group {
+            margin-bottom: 20px;
+        }
+
+        .control-group label {
+            display: block;
+            font-size: 14px;
+            font-weight: 500;
+            color: var(--anthropic-dark);
+            margin-bottom: 8px;
+        }
+
+        .slider-container {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+        }
+
+        .slider-container input[type="range"] {
+            flex: 1;
+            height: 4px;
+            background: var(--anthropic-light-gray);
+            border-radius: 2px;
+            outline: none;
+            -webkit-appearance: none;
+        }
+
+        .slider-container input[type="range"]::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            width: 16px;
+            height: 16px;
+            background: var(--anthropic-orange);
+            border-radius: 50%;
+            cursor: pointer;
+            transition: all 0.2s ease;
+        }
+
+        .slider-container input[type="range"]::-webkit-slider-thumb:hover {
+            transform: scale(1.1);
+            background: #c86641;
+        }
+
+        .slider-container input[type="range"]::-moz-range-thumb {
+            width: 16px;
+            height: 16px;
+            background: var(--anthropic-orange);
+            border-radius: 50%;
+            border: none;
+            cursor: pointer;
+            transition: all 0.2s ease;
+        }
+
+        .slider-container input[type="range"]:focus-visible {
+            box-shadow: 0 0 0 3px rgba(217, 119, 87, 0.35);
+        }
+
+        /* 색상환 트랙: 색조 슬라이더가 고를 수 있는 색을 그대로 보여 준다 */
+        .slider-container input[type="range"].hue-track {
+            height: 8px;
+            border-radius: 4px;
+            background: linear-gradient(90deg,
+                hsl(0, 72%, 62%), hsl(60, 72%, 62%), hsl(120, 72%, 62%),
+                hsl(180, 72%, 62%), hsl(240, 72%, 62%), hsl(300, 72%, 62%), hsl(360, 72%, 62%));
+        }
+
+        .slider-container input[type="range"].hue-track::-webkit-slider-thumb {
+            background: white;
+            border: 2px solid var(--anthropic-dark);
+        }
+
+        .slider-container input[type="range"].hue-track::-moz-range-thumb {
+            background: white;
+            border: 2px solid var(--anthropic-dark);
+        }
+
+        .value-display {
+            font-family: 'Courier New', monospace;
+            font-size: 13px;
+            color: var(--anthropic-mid-gray);
+            min-width: 60px;
+            text-align: right;
+        }
+
+        /* 지금 고른 해파리 색들을 바다색 위에 미리 보여 주는 띠 */
+        .palette-preview {
+            height: 22px;
+            border-radius: 6px;
+            margin: -4px 0 20px;
+            border: 1px solid var(--anthropic-light-gray);
+        }
+
+        /* Buttons */
+        .button {
+            background: var(--anthropic-orange);
+            color: white;
+            border: none;
+            padding: 10px 16px;
+            border-radius: 6px;
+            font-family: inherit;
+            font-size: 14px;
+            font-weight: 500;
+            cursor: pointer;
+            transition: all 0.2s ease;
+            width: 100%;
+        }
+
+        .button:hover {
+            background: #c86641;
+            transform: translateY(-1px);
+        }
+
+        .button:active {
+            transform: translateY(0);
+        }
+
+        .button:focus-visible {
+            outline: 2px solid var(--anthropic-dark);
+            outline-offset: 2px;
+        }
+
+        .button.secondary {
+            background: var(--anthropic-blue);
+        }
+
+        .button.secondary:hover {
+            background: #5a8bb8;
+        }
+
+        .button.tertiary {
+            background: var(--anthropic-green);
+        }
+
+        .button.tertiary:hover {
+            background: #6b7b52;
+        }
+
+        .button-row {
+            display: flex;
+            gap: 8px;
+        }
+
+        .button-row .button {
+            flex: 1;
+        }
+
+        .button-row + .button-row {
+            margin-top: 8px;
+        }
+
+        .status {
+            font-size: 13px;
+            color: var(--anthropic-mid-gray);
+            margin-top: 10px;
+            min-height: 1.4em;
+            line-height: 1.4;
+        }
+
+        /* Canvas Area */
+        .canvas-area {
+            flex: 1;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            min-width: 0;
+        }
+
+        #canvas-container {
+            width: 100%;
+            max-width: 1000px;
+            border-radius: 12px;
+            overflow: hidden;
+            box-shadow: 0 20px 40px rgba(20, 20, 19, 0.1);
+            background: #050b16;
+            aspect-ratio: 1 / 1;
+            position: relative;
+        }
+
+        /* 비네트와 필름 결: 그림 위에 얹는 고정 층 */
+        .sea-overlay {
+            position: absolute;
+            inset: 0;
+            pointer-events: none;
+            background: radial-gradient(circle at 50% 47%, rgba(0,3,10,0) 44%, rgba(0,3,10,0.6) 110%);
+        }
+
+        #canvas-container canvas {
+            display: block;
+            width: 100% !important;
+            height: auto !important;
+            touch-action: pan-y;
+            cursor: grab;
+        }
+
+        #canvas-container canvas:active {
+            cursor: grabbing;
+        }
+
+        /* Loading State */
+        .loading {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            height: 100%;
+            font-size: 18px;
+            color: var(--anthropic-mid-gray);
+        }
+
+        /* Responsive - 좁은 화면에서는 그림을 위로, 조절판을 아래로 */
+        @media (max-width: 820px) {
+            .container {
+                flex-direction: column;
+                padding: 12px;
+                gap: 12px;
+            }
+
+            .sidebar {
+                width: 100%;
+            }
+
+            .canvas-area {
+                order: -1;
+            }
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <!-- Control Sidebar -->
+        <div class="sidebar">
+            <h1>해파리의 바다</h1>
+            <div class="subtitle">맥동 표류 · Pulsed Drift<br>종을 한 번 오므릴 때마다 몸이 떠오르고, 촉수는 한 박자 늦게 따라옵니다. 그림을 끌면 물이 휘저어져요.</div>
+
+            <!-- Seed Section (ALWAYS KEEP THIS) -->
+            <div class="control-section">
+                <h3>시드</h3>
+                <input type="number" id="seed-input" class="seed-input" value="12345" onchange="updateSeed()" aria-label="시드 번호">
+                <div class="seed-controls">
+                    <button class="button secondary" onclick="previousSeed()">← 이전</button>
+                    <button class="button secondary" onclick="nextSeed()">다음 →</button>
+                </div>
+                <button class="button tertiary regen-button" onclick="randomSeedAndUpdate()">↻ 무작위</button>
+            </div>
+
+            <!-- Parameters Section -->
+            <div class="control-section">
+                <h3>흐름과 속도</h3>
+
+                <div class="control-group">
+                    <label for="speed">흐름 속도</label>
+                    <div class="slider-container">
+                        <input type="range" id="speed" min="0.1" max="3" step="0.05" value="1" oninput="updateParam('speed', this.value)">
+                        <span class="value-display" id="speed-value">1.00×</span>
+                    </div>
+                </div>
+
+                <div class="control-group">
+                    <label for="current">해류 세기</label>
+                    <div class="slider-container">
+                        <input type="range" id="current" min="0" max="2.5" step="0.05" value="0.8" oninput="updateParam('current', this.value)">
+                        <span class="value-display" id="current-value">0.80</span>
+                    </div>
+                </div>
+
+                <div class="control-group">
+                    <label for="count">해파리 수</label>
+                    <div class="slider-container">
+                        <input type="range" id="count" min="1" max="24" step="1" value="9" oninput="updateParam('count', this.value)">
+                        <span class="value-display" id="count-value">9</span>
+                    </div>
+                </div>
+
+                <div class="control-group">
+                    <label for="tentacle">촉수 길이</label>
+                    <div class="slider-container">
+                        <input type="range" id="tentacle" min="0.3" max="2" step="0.05" value="1" oninput="updateParam('tentacle', this.value)">
+                        <span class="value-display" id="tentacle-value">1.00×</span>
+                    </div>
+                </div>
+
+                <div class="control-group">
+                    <label for="snow">바다 눈</label>
+                    <div class="slider-container">
+                        <input type="range" id="snow" min="0" max="2400" step="50" value="900" oninput="updateParam('snow', this.value)">
+                        <span class="value-display" id="snow-value">900</span>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Colors Section -->
+            <div class="control-section">
+                <h3>색</h3>
+
+                <div class="control-group">
+                    <label for="hue">해파리 색조</label>
+                    <div class="slider-container">
+                        <input type="range" class="hue-track" id="hue" min="0" max="360" step="1" value="205" oninput="updateParam('hue', this.value)">
+                        <span class="value-display" id="hue-value">205°</span>
+                    </div>
+                </div>
+
+                <div class="control-group">
+                    <label for="spread">색 퍼짐</label>
+                    <div class="slider-container">
+                        <input type="range" id="spread" min="0" max="240" step="1" value="100" oninput="updateParam('spread', this.value)">
+                        <span class="value-display" id="spread-value">100°</span>
+                    </div>
+                </div>
+
+                <div class="palette-preview" id="palette-preview" aria-hidden="true"></div>
+
+                <div class="control-group">
+                    <label for="glow">빛 세기</label>
+                    <div class="slider-container">
+                        <input type="range" id="glow" min="0.3" max="2.2" step="0.05" value="1" oninput="updateParam('glow', this.value)">
+                        <span class="value-display" id="glow-value">1.00</span>
+                    </div>
+                </div>
+
+                <div class="control-group">
+                    <label for="water">바다 색</label>
+                    <div class="slider-container">
+                        <input type="range" class="hue-track" id="water" min="0" max="360" step="1" value="218" oninput="updateParam('water', this.value)">
+                        <span class="value-display" id="water-value">218°</span>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Actions Section (ALWAYS KEEP THIS) -->
+            <div class="control-section">
+                <h3>동작</h3>
+                <div class="button-row">
+                    <button class="button" onclick="regenerate()">다시 생성</button>
+                    <button class="button" onclick="resetParameters()">초기화</button>
+                </div>
+                <div class="button-row">
+                    <button class="button secondary" id="pause-button" onclick="togglePause()">❚❚ 일시정지</button>
+                    <button class="button tertiary" id="download-button" onclick="downloadPNG()">PNG 저장</button>
+                </div>
+                <div class="status" id="status" role="status"></div>
+            </div>
+        </div>
+
+        <!-- Main Canvas Area -->
+        <div class="canvas-area">
+            <div id="canvas-container">
+                <div class="loading">바다를 채우는 중…</div>
+                <div class="sea-overlay" id="sea-overlay" aria-hidden="true"></div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // ═══════════════════════════════════════════════════════════════════════
+        // 파라미터
+        // ═══════════════════════════════════════════════════════════════════════
+
+        let params = {
+            seed: 12345,
+            speed: 1.0,      // 시간 배율: 맥동, 해류, 바다 눈 모두
+            current: 0.8,    // 해류가 몸과 촉수를 데려가는 정도
+            count: 9,        // 보이는 해파리 수 (무리는 늘 24마리를 만들어 두고 앞에서부터 보여 줌)
+            tentacle: 1.0,   // 촉수 길이 배율
+            snow: 900,       // 바다 눈 알갱이 수
+            hue: 205,        // 해파리 색조 중심
+            spread: 100,     // 개체마다 색조가 퍼지는 폭
+            glow: 1.0,       // 빛 세기
+            water: 218       // 바다 색조
+        };
+
+        let defaultParams = {...params};
+
+        const PARAM_FORMAT = {
+            speed: v => v.toFixed(2) + '×',
+            current: v => v.toFixed(2),
+            count: v => String(Math.round(v)),
+            tentacle: v => v.toFixed(2) + '×',
+            snow: v => String(Math.round(v)),
+            hue: v => Math.round(v) + '°',
+            spread: v => Math.round(v) + '°',
+            glow: v => v.toFixed(2),
+            water: v => Math.round(v) + '°'
+        };
+
+        // ═══════════════════════════════════════════════════════════════════════
+        // 상수와 상태
+        // ═══════════════════════════════════════════════════════════════════════
+
+        const W = 1200, H = 1200;
+        const MAX_JELLY = 24, MAX_SNOW = 2400, MAX_BOKEH = 18;
+        const N_SEG = 22;        // 촉수 마디 수
+        const N_ARM = 16;        // 구완 마디 수
+        const NT = 30;           // 종 단면 표본 수
+        const PREROLL = 120;     // 첫 장면 전에 미리 돌려 촉수를 가라앉히는 프레임 수
+
+        let ctx = null;
+        let jellies = [], snow = [], bokeh = [], stirs = [];
+        let simT = 0;
+        let paused = false;
+        let grainPattern = null;
+        const SOFT = 0.25;       // 부드러운 빛 층의 해상도 배율
+        let softCanvas = null, softCtx = null;
+        let FX = 0, FY = 0;      // flowAt()의 결과 (할당 없이 돌려받기)
+        let flowGain = 1;
+
+        // 해류 격자: 캔버스 바깥까지 덮어서 화면 밖의 촉수도 같은 물에 실린다
+        const G_PAD = 700, GN = 40;
+        const GX0 = -G_PAD, GY0 = -G_PAD;
+        const GCELL = (W + 2 * G_PAD) / (GN - 1);
+        const PSI = new Float32Array(GN * GN);
+        const GVX = new Float32Array(GN * GN);
+        const GVY = new Float32Array(GN * GN);
+
+        // 그리기용 임시 버퍼
+        const LX = new Float32Array(N_ARM + 1), LY = new Float32Array(N_ARM + 1);
+        const RX = new Float32Array(N_ARM + 1), RY = new Float32Array(N_ARM + 1);
+
+        // ═══════════════════════════════════════════════════════════════════════
+        // 작은 도구들
+        // ═══════════════════════════════════════════════════════════════════════
+
+        function clamp01(v) { return v < 0 ? 0 : v > 1 ? 1 : v; }
+        function sstep(a, b, x) { const t = clamp01((x - a) / (b - a)); return t * t * (3 - 2 * t); }
+        function hsla(h, s, l, a) {
+            h = ((h % 360) + 360) % 360;
+            return 'hsla(' + h.toFixed(1) + ',' + s.toFixed(1) + '%,' + l.toFixed(1) + '%,' + clamp01(a).toFixed(3) + ')';
+        }
+        function lerpHue(a, b, t) { const d = ((((b - a) % 360) + 540) % 360) - 180; return a + d * t; }
+        function angDiff(a, b) {
+            let d = (b - a) % (Math.PI * 2);
+            if (d > Math.PI) d -= Math.PI * 2;
+            if (d < -Math.PI) d += Math.PI * 2;
+            return d;
+        }
+
+        // 맥동 곡선: 주기의 3할 동안 빠르게 오므리고, 나머지 7할 동안 천천히 풀린다
+        function pulseShape(u) {
+            const K = 0.3;
+            if (u < K) { const a = u / K; return a * a * (3 - 2 * a); }
+            const r = Math.pow((u - K) / (1 - K), 0.8);
+            return 1 - r * r * (3 - 2 * r);
+        }
+
+        // ═══════════════════════════════════════════════════════════════════════
+        // 해류: 노이즈 퍼텐셜의 컬 → 발산 없는 흐름
+        // ═══════════════════════════════════════════════════════════════════════
+
+        function computePsi() {
+            const sc = 0.00105, tz = simT * 0.05;
+            for (let j = 0; j < GN; j++) {
+                const y = GY0 + j * GCELL;
+                for (let i = 0; i < GN; i++) {
+                    const x = GX0 + i * GCELL;
+                    PSI[j * GN + i] = noise(x * sc + 40, y * sc + 40, tz)
+                        + 0.4 * noise(x * sc * 2.6 + 300, y * sc * 2.6 + 300, tz * 1.6 + 50);
+                }
+            }
+        }
+
+        function curlInto(gain, dx, dy) {
+            for (let j = 0; j < GN; j++) {
+                const j0 = j > 0 ? j - 1 : j, j1 = j < GN - 1 ? j + 1 : j;
+                for (let i = 0; i < GN; i++) {
+                    const i0 = i > 0 ? i - 1 : i, i1 = i < GN - 1 ? i + 1 : i;
+                    const k = j * GN + i;
+                    GVX[k] = (PSI[j1 * GN + i] - PSI[j0 * GN + i]) / (j1 - j0) * gain + dx;
+                    GVY[k] = -(PSI[j * GN + i1] - PSI[j * GN + i0]) / (i1 - i0) * gain + dy;
+                }
+            }
+        }
+
+        // 시드마다 노이즈 기울기 크기가 다르니, 평균 해류가 늘 같은 세기가 되도록 맞춘다
+        function calibrateFlow() {
+            computePsi();
+            curlInto(1, 0, 0);
+            let sum = 0;
+            for (let k = 0; k < GN * GN; k++) sum += GVX[k] * GVX[k] + GVY[k] * GVY[k];
+            const rms = Math.sqrt(sum / (GN * GN)) || 1;
+            flowGain = 0.34 / rms;
+        }
+
+        function updateFlow() {
+            computePsi();
+            const driftX = 0.2 * (noise(900, simT * 0.025) - 0.5) * 2;
+            const driftY = -0.05 + 0.08 * (noise(950, simT * 0.02) - 0.5);
+            curlInto(flowGain, driftX, driftY);
+
+            // 관람자가 끈 자리의 국소 와류
+            const sig = 130, inv = 1 / (2 * sig * sig), R = sig * 3;
+            for (const st of stirs) {
+                const i0 = Math.max(0, Math.floor((st.x - R - GX0) / GCELL));
+                const i1 = Math.min(GN - 1, Math.ceil((st.x + R - GX0) / GCELL));
+                const j0 = Math.max(0, Math.floor((st.y - R - GY0) / GCELL));
+                const j1 = Math.min(GN - 1, Math.ceil((st.y + R - GY0) / GCELL));
+                for (let j = j0; j <= j1; j++) {
+                    const dy = GY0 + j * GCELL - st.y;
+                    for (let i = i0; i <= i1; i++) {
+                        const dx = GX0 + i * GCELL - st.x;
+                        const w = Math.exp(-(dx * dx + dy * dy) * inv) * st.life;
+                        const k = j * GN + i;
+                        // 끈 방향으로 밀고, 살짝 돌려서 소용돌이를 남긴다
+                        GVX[k] += (st.vx - dy * st.spin) * w;
+                        GVY[k] += (st.vy + dx * st.spin) * w;
+                    }
+                }
+            }
+        }
+
+        function flowAt(x, y) {
+            let gx = (x - GX0) / GCELL, gy = (y - GY0) / GCELL;
+            if (gx < 0) gx = 0; else if (gx > GN - 1.0001) gx = GN - 1.0001;
+            if (gy < 0) gy = 0; else if (gy > GN - 1.0001) gy = GN - 1.0001;
+            const i = gx | 0, j = gy | 0, fx = gx - i, fy = gy - j;
+            const k = j * GN + i;
+            let a = GVX[k], b = GVX[k + 1], c = GVX[k + GN], d = GVX[k + GN + 1];
+            let top = a + (b - a) * fx, bot = c + (d - c) * fx;
+            FX = top + (bot - top) * fy;
+            a = GVY[k]; b = GVY[k + 1]; c = GVY[k + GN]; d = GVY[k + GN + 1];
+            top = a + (b - a) * fx; bot = c + (d - c) * fx;
+            FY = top + (bot - top) * fy;
+        }
+
+        // ═══════════════════════════════════════════════════════════════════════
+        // 해파리
+        // ═══════════════════════════════════════════════════════════════════════
+
+        class Jelly {
+            constructor(x, y) {
+                this.x = x; this.y = y;
+                this.z = Math.pow(random(), 0.8);            // 깊이: 0 먼 곳, 1 가까운 곳
+                this.s = lerp(0.42, 1.12, this.z);           // 원근 배율
+                this.vx = 0; this.vy = 0;
+                this.heading = -HALF_PI + random(-0.6, 0.6);
+                this.w = random(48, 104);                    // 종 반지름
+                this.hr = random(0.55, 1.15);                // 키/폭 비율: 접시 ↔ 종
+                this.profK = random(0.55, 1.0);              // 단면 지수: 작을수록 꼭대기가 납작
+                this.freq = random(0.42, 0.72) * map(this.w, 48, 104, 1.15, 0.85);
+                this.phase = random();
+                this.hueOff = random(-0.5, 0.5);
+                this.sat0 = random(58, 88);
+                this.lit = random(60, 72);
+                this.spin = random(TWO_PI);
+                this.spinRate = (random() < 0.5 ? -1 : 1) * random(0.05, 0.16);
+                this.tilt0 = random(0.18, 0.36);
+                this.tiltPh = random(TWO_PI);
+                this.lappets = random([16, 24, 32]);
+                this.tCount = random([8, 12, 16, 16, 24, 24, 32]);
+                this.tLenF = random(1.4, 3.3);
+                this.armLenF = random(0.6, 1.7);
+                this.armW = random(0.09, 0.17);
+                this.armVis = random(0.35, 1);
+                this.gonadVis = random(0.25, 1);
+                this.beaded = random() < 0.35;
+                this.noiseOff = random(1000);
+                this.c = pulseShape(this.phase % 1);
+                this.flash = 0;
+                this.appear = 0;
+                this.PR = new Float32Array(NT);
+                this.PY = new Float32Array(NT);
+
+                this.tAz = new Float32Array(this.tCount);
+                this.tLen = new Float32Array(this.tCount);
+                this.tFront = new Float32Array(this.tCount);
+                for (let j = 0; j < this.tCount; j++) {
+                    this.tAz[j] = (j + random(-0.25, 0.25)) * TWO_PI / this.tCount;
+                    this.tLen[j] = random(0.72, 1.12);
+                }
+                const nT = this.tCount * (N_SEG + 1);
+                this.TX = new Float32Array(nT); this.TY = new Float32Array(nT);
+                this.TPX = new Float32Array(nT); this.TPY = new Float32Array(nT);
+                const nA = 4 * (N_ARM + 1);
+                this.AX = new Float32Array(nA); this.AY = new Float32Array(nA);
+                this.APX = new Float32Array(nA); this.APY = new Float32Array(nA);
+
+                this.geom();
+                this.layChains();
+            }
+
+            // 지금 맥동 상태에서의 종 크기와 몸의 좌표계
+            geom() {
+                const c = this.c;
+                this.we = this.w * (1 - 0.2 * c);
+                this.he = this.w * this.hr * (1 + 0.12 * c);
+                this.tau = this.tilt0 * (1 + 0.25 * Math.sin(simT * 0.3 + this.tiltPh));
+                this.flareRim = 0.07 - 0.24 * c;
+                this.r1 = this.we * (1 + this.flareRim);
+                this.rimY = this.he * 0.05 * (1 - c);
+                const r = this.heading + HALF_PI;
+                this.cR = Math.cos(r); this.sR = Math.sin(r);
+            }
+
+            wx(lx, ly) { return this.x + this.s * (lx * this.cR - ly * this.sR); }
+            wy(lx, ly) { return this.y + this.s * (lx * this.sR + ly * this.cR); }
+
+            margin() {
+                return this.s * (this.w * this.hr * 1.3
+                    + this.w * Math.max(this.tLenF * params.tentacle * 1.12, this.armLenF)) + 40;
+            }
+
+            layChains() {
+                const hx = Math.cos(this.heading), hy = Math.sin(this.heading);
+                const s = this.s;
+                for (let j = 0; j < this.tCount; j++) {
+                    const b = j * (N_SEG + 1);
+                    const psi = this.spin + this.tAz[j];
+                    const rr = this.r1 * 0.95;
+                    const lx = rr * Math.cos(psi), ly = this.rimY + rr * Math.sin(psi) * this.tau;
+                    const x0 = this.wx(lx, ly), y0 = this.wy(lx, ly);
+                    const seg = this.w * this.tLenF / N_SEG * params.tentacle * s * this.tLen[j];
+                    for (let i = 0; i <= N_SEG; i++) {
+                        this.TX[b + i] = this.TPX[b + i] = x0 - hx * seg * i;
+                        this.TY[b + i] = this.TPY[b + i] = y0 - hy * seg * i;
+                    }
+                }
+                for (let a = 0; a < 4; a++) {
+                    const b = a * (N_ARM + 1);
+                    const x0 = this.wx(0, -this.he * 0.12), y0 = this.wy(0, -this.he * 0.12);
+                    const seg = this.w * this.armLenF / N_ARM * s;
+                    for (let i = 0; i <= N_ARM; i++) {
+                        this.AX[b + i] = this.APX[b + i] = x0 - hx * seg * i;
+                        this.AY[b + i] = this.APY[b + i] = y0 - hy * seg * i;
+                    }
+                }
+            }
+
+            update(hs) {
+                const dt = hs / 60;
+                this.phase += this.freq * dt;
+                const cNew = pulseShape(this.phase % 1);
+                const dc = cNew - this.c;
+                const hx = Math.cos(this.heading), hy = Math.sin(this.heading);
+
+                // 추진은 수축 곡선의 오르막에서만 나온다
+                if (dc > 0) {
+                    const thrust = dc * this.w * 0.032 * this.s;
+                    this.vx += hx * thrust;
+                    this.vy += hy * thrust;
+                    if (this.c < 0.04 && cNew >= 0.04) this.flash = 1;
+                }
+                this.c = cNew;
+                this.flash *= Math.exp(-dt / 0.55);
+
+                // 방향은 노이즈를 따라 천천히, 주로 수축하는 동안 바뀐다
+                const target = -HALF_PI + (noise(this.noiseOff, simT * 0.04) - 0.5) * 2.8;
+                this.heading += angDiff(this.heading, target) * (0.0035 + 0.035 * this.c) * hs;
+
+                // 이완 동안 살짝 가라앉고, 물의 저항으로 느려진다
+                this.vy += 0.01 * this.s * hs;
+                const damp = Math.pow(0.935, hs);
+                this.vx *= damp; this.vy *= damp;
+
+                flowAt(this.x, this.y);
+                const cs = params.current;
+                this.x += (this.vx + FX * cs * this.s) * hs;
+                this.y += (this.vy + FY * cs * this.s) * hs;
+                this.spin += this.spinRate * dt;
+
+                this.wrap();
+                this.geom();
+                this.updateTentacles(hs);
+                this.updateArms(hs);
+            }
+
+            // 화면 밖 여백까지 완전히 나간 뒤에만 반대편으로 옮기므로 이음매가 보이지 않는다
+            wrap() {
+                const M = this.margin();
+                let dx = 0, dy = 0;
+                if (this.y < -M) dy = H + 2 * M; else if (this.y > H + M) dy = -(H + 2 * M);
+                if (this.x < -M) dx = W + 2 * M; else if (this.x > W + M) dx = -(W + 2 * M);
+                if (!dx && !dy) return;
+                this.x += dx; this.y += dy;
+                for (let k = 0; k < this.TX.length; k++) {
+                    this.TX[k] += dx; this.TPX[k] += dx; this.TY[k] += dy; this.TPY[k] += dy;
+                }
+                for (let k = 0; k < this.AX.length; k++) {
+                    this.AX[k] += dx; this.APX[k] += dx; this.AY[k] += dy; this.APY[k] += dy;
+                }
+            }
+
+            updateTentacles(hs) {
+                const n = N_SEG, s = this.s, cs = params.current;
+                const X = this.TX, Y = this.TY, PX = this.TPX, PYv = this.TPY;
+                const px = -Math.sin(this.heading), py = Math.cos(this.heading);
+                const drg = 1 - Math.pow(0.86, hs);
+                const hs2 = hs * hs;
+                const A = 0.07 * s, grav = 0.005 * s;
+                const ph = this.phase * TWO_PI;
+                const segBase = this.w * this.tLenF / n * params.tentacle * s;
+                const rr = this.r1 * 0.95;
+
+                for (let j = 0; j < this.tCount; j++) {
+                    const b = j * (n + 1);
+                    const psi = this.spin + this.tAz[j];
+                    const cp = Math.cos(psi), sp = Math.sin(psi);
+                    this.tFront[j] = sp;
+                    const lx = rr * cp, ly = this.rimY + rr * sp * this.tau;
+                    X[b] = PX[b] = this.wx(lx, ly);
+                    Y[b] = PYv[b] = this.wy(lx, ly);
+                    const seg = segBase * this.tLen[j];
+
+                    // 베를레 적분 + 해류 쪽으로 끌리는 점성 + 지연된 진행파
+                    for (let i = 1; i <= n; i++) {
+                        const k = b + i;
+                        const x = X[k], y = Y[k];
+                        const vx = x - PX[k], vy = y - PYv[k];
+                        PX[k] = x; PYv[k] = y;
+                        flowAt(x, y);
+                        const wv = A * Math.sin(ph - i * 0.5 + j * 0.9) * (i / n);
+                        X[k] = x + vx + (FX * cs * s * hs - vx) * drg + px * wv * hs2;
+                        Y[k] = y + vy + (FY * cs * s * hs - vy) * drg + (py * wv + grav) * hs2;
+                    }
+                    // 리더-추종 거리 제약. 제약이 만든 속도는 대부분 지워 물의 무게를 남긴다
+                    for (let i = 1; i <= n; i++) {
+                        const k = b + i;
+                        const dx = X[k] - X[k - 1], dy = Y[k] - Y[k - 1];
+                        const d = Math.sqrt(dx * dx + dy * dy) || 1e-4;
+                        const nx = X[k - 1] + dx / d * seg, ny = Y[k - 1] + dy / d * seg;
+                        PX[k] += (nx - X[k]) * 0.8; PYv[k] += (ny - Y[k]) * 0.8;
+                        X[k] = nx; Y[k] = ny;
+                    }
+                }
+            }
+
+            updateArms(hs) {
+                const n = N_ARM, s = this.s, cs = params.current;
+                const X = this.AX, Y = this.AY, PX = this.APX, PYv = this.APY;
+                const px = -Math.sin(this.heading), py = Math.cos(this.heading);
+                const drg = 1 - Math.pow(0.8, hs);
+                const hs2 = hs * hs;
+                const A = 0.05 * s, grav = 0.004 * s;
+                const seg = this.w * this.armLenF / n * (0.55 + 0.45 * params.tentacle) * s;
+                const rr = this.we * 0.1;
+
+                for (let a = 0; a < 4; a++) {
+                    const b = a * (n + 1);
+                    const psi = this.spin + QUARTER_PI + a * HALF_PI;
+                    const lx = rr * Math.cos(psi), ly = -this.he * 0.12 + rr * Math.sin(psi) * this.tau;
+                    X[b] = PX[b] = this.wx(lx, ly);
+                    Y[b] = PYv[b] = this.wy(lx, ly);
+                    for (let i = 1; i <= n; i++) {
+                        const k = b + i;
+                        const x = X[k], y = Y[k];
+                        const vx = x - PX[k], vy = y - PYv[k];
+                        PX[k] = x; PYv[k] = y;
+                        flowAt(x, y);
+                        const wv = A * Math.sin(this.phase * PI + simT * 1.3 - i * 0.6 + a * 1.7) * (i / n);
+                        X[k] = x + vx + (FX * cs * s * hs - vx) * drg + px * wv * hs2;
+                        Y[k] = y + vy + (FY * cs * s * hs - vy) * drg + (py * wv + grav) * hs2;
+                    }
+                    for (let i = 1; i <= n; i++) {
+                        const k = b + i;
+                        const dx = X[k] - X[k - 1], dy = Y[k] - Y[k - 1];
+                        const d = Math.sqrt(dx * dx + dy * dy) || 1e-4;
+                        const nx = X[k - 1] + dx / d * seg, ny = Y[k - 1] + dy / d * seg;
+                        PX[k] += (nx - X[k]) * 0.75; PYv[k] += (ny - Y[k]) * 0.75;
+                        X[k] = nx; Y[k] = ny;
+                    }
+                }
+            }
+
+            // ─── 그리기 ───────────────────────────────────────────────────────
+
+            // 한 프레임에 한 번: 색, 밝기, 종 단면을 정해 둔다
+            prep() {
+                this.vis = this.appear * lerp(0.42, 1, this.z) * params.glow;
+                if (this.vis < 0.004) return false;
+                const fog = 1 - this.z;
+                this.hue = lerpHue(params.hue + this.hueOff * params.spread, params.water, fog * 0.4);
+                this.sat = this.sat0 * (1 - fog * 0.35);
+                this.profile();
+                return true;
+            }
+
+            profile() {
+                const we = this.we, he = this.he, K = this.profK;
+                for (let k = 0; k < NT; k++) {
+                    const t = k / (NT - 1), b = t * HALF_PI;
+                    this.PR[k] = we * Math.pow(Math.sin(b), K) * (1 + sstep(0.7, 1, t) * this.flareRim);
+                    this.PY[k] = -he * Math.cos(b) + sstep(0.8, 1, t) * this.rimY;
+                }
+            }
+
+            rimRad(psi) {
+                return this.r1 * (1 + 0.04 * (Math.abs(Math.cos((psi - this.spin) * this.lappets * 0.5)) - 0.6));
+            }
+
+            toLocal() {
+                ctx.save();
+                ctx.translate(this.x, this.y);
+                ctx.rotate(this.heading + HALF_PI);
+                ctx.scale(this.s, this.s);
+            }
+
+            // 몸통: 옆 단면 + 앞쪽 가장자리 반원
+            bodyPath() {
+                const PR = this.PR, PY = this.PY, last = NT - 1, tau = this.tau, rimY = this.rimY;
+                ctx.beginPath();
+                ctx.moveTo(-PR[last], PY[last]);
+                for (let k = last - 1; k >= 0; k--) ctx.lineTo(-PR[k], PY[k]);
+                for (let k = 1; k <= last; k++) ctx.lineTo(PR[k], PY[k]);
+                for (let m = 1; m <= 48; m++) {
+                    const psi = m / 48 * Math.PI, rr = this.rimRad(psi);
+                    ctx.lineTo(rr * Math.cos(psi), rimY + rr * Math.sin(psi) * tau);
+                }
+                ctx.closePath();
+            }
+
+            // 가장자리 반쪽: 앞(front) 또는 뒤
+            rimPath(front) {
+                const tau = this.tau, rimY = this.rimY, n = 36, o = front ? 0 : Math.PI;
+                ctx.beginPath();
+                for (let m = 0; m <= n; m++) {
+                    const psi = o + m / n * Math.PI, rr = this.rimRad(psi);
+                    const x = rr * Math.cos(psi), y = rimY + rr * Math.sin(psi) * tau;
+                    if (m === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+                }
+            }
+
+            tentaclePath(j) {
+                const n = N_SEG, X = this.TX, Y = this.TY, b = j * (n + 1);
+                ctx.beginPath();
+                ctx.moveTo(X[b], Y[b]);
+                for (let i = 1; i < n; i++) {
+                    const k = b + i;
+                    ctx.quadraticCurveTo(X[k], Y[k], (X[k] + X[k + 1]) * 0.5, (Y[k] + Y[k + 1]) * 0.5);
+                }
+                ctx.lineTo(X[b + n], Y[b + n]);
+            }
+
+            // 뿌리에서 끝으로 갈수록 사라지는 촉수 색
+            tentacleStyle(j) {
+                const n = N_SEG, X = this.TX, Y = this.TY, b = j * (n + 1);
+                const hue = this.hue, sat = this.sat, lit = this.lit;
+                const a = 0.62 * this.vis * (0.55 + 0.45 * this.tFront[j]);
+                const g = ctx.createLinearGradient(X[b], Y[b], X[b + n], Y[b + n]);
+                g.addColorStop(0, hsla(hue + 8, sat, lit + 10, a));
+                g.addColorStop(0.5, hsla(hue + 14, sat, lit + 4, a * 0.45));
+                g.addColorStop(1, hsla(hue + 22, sat, lit, 0));
+                return g;
+            }
+
+            // 1/4 해상도 빛 층: 빛무리, 촉수와 가장자리의 번짐, 섬광의 번짐
+            drawSoft() {
+                const vis = this.vis, hue = this.hue, sat = this.sat, lit = this.lit, fl = this.flash;
+
+                ctx.lineWidth = 7 * this.s;
+                ctx.globalAlpha = 0.22;
+                for (let j = 0; j < this.tCount; j++) {
+                    ctx.strokeStyle = this.tentacleStyle(j);
+                    this.tentaclePath(j);
+                    ctx.stroke();
+                }
+                ctx.globalAlpha = 1;
+
+                this.toLocal();
+                const we = this.we, he = this.he;
+                const R = Math.max(we, he) * 2.2, cy = -he * 0.45;
+                const g = ctx.createRadialGradient(0, cy, 0, 0, cy, R);
+                g.addColorStop(0, hsla(hue, sat, 60, 0.08 * vis * (1 + 1.2 * fl)));
+                g.addColorStop(0.4, hsla(hue, sat, 50, 0.028 * vis * (1 + fl)));
+                g.addColorStop(1, hsla(hue, sat, 40, 0));
+                ctx.fillStyle = g;
+                ctx.fillRect(-R, cy - R, 2 * R, 2 * R);
+
+                this.bodyPath();
+                ctx.lineWidth = 9;
+                ctx.strokeStyle = hsla(hue, sat, lit + 6, 0.1 * vis);
+                ctx.stroke();
+
+                this.rimPath(true);
+                ctx.lineWidth = 7;
+                ctx.strokeStyle = hsla(hue, sat, lit + 8, 0.16 * vis);
+                ctx.stroke();
+                if (fl > 0.01) {
+                    ctx.lineWidth = 14;
+                    ctx.strokeStyle = hsla(hue + 22 - 80 * (1 - fl), 90, 62, 0.32 * fl * vis);
+                    ctx.stroke();
+                }
+                ctx.restore();
+            }
+
+            draw() {
+                const vis = this.vis, hue = this.hue, sat = this.sat, lit = this.lit, s = this.s;
+                const X = this.TX, Y = this.TY;
+                ctx.lineWidth = 0.9 * s;
+                for (let j = 0; j < this.tCount; j++) {
+                    ctx.strokeStyle = this.tentacleStyle(j);
+                    this.tentaclePath(j);
+                    ctx.stroke();
+                    if (this.beaded) {
+                        const b = j * (N_SEG + 1), r = 1.1 * s;
+                        ctx.fillStyle = hsla(hue + 10, sat, lit + 18, 0.62 * vis * (0.55 + 0.45 * this.tFront[j]));
+                        for (let i = 2; i < N_SEG; i += 2) {
+                            ctx.globalAlpha = 1 - i / N_SEG;
+                            ctx.fillRect(X[b + i] - r, Y[b + i] - r, r * 2, r * 2);
+                        }
+                        ctx.globalAlpha = 1;
+                    }
+                }
+                this.drawArms(hue, sat, lit, vis);
+                this.drawBell(hue, sat, lit, vis);
+            }
+
+            drawArms(hue, sat, lit, vis) {
+                const a0 = vis * this.armVis;
+                if (a0 < 0.01) return;
+                const n = N_ARM, X = this.AX, Y = this.AY, s = this.s;
+                const wBase = this.w * this.armW * s;
+                const ah = hue + 28;
+                for (let a = 0; a < 4; a++) {
+                    const b = a * (n + 1);
+                    for (let i = 0; i <= n; i++) {
+                        const i0 = i > 0 ? i - 1 : 0, i1 = i < n ? i + 1 : n;
+                        const tx = X[b + i1] - X[b + i0], ty = Y[b + i1] - Y[b + i0];
+                        const len = Math.sqrt(tx * tx + ty * ty) || 1;
+                        const nx = -ty / len, ny = tx / len;
+                        const prof = Math.pow(Math.sin(Math.PI * (i + 0.6) / (n + 1.2)), 0.7);
+                        const ww = wBase * prof * (0.8 + 0.2 * Math.sin(i * 1.1 + simT * 1.4 + a));
+                        const fr = Math.sin(i * 2.3 + simT * 2.6 + a * 2) * ww * 0.35;
+                        LX[i] = X[b + i] + nx * (ww + fr); LY[i] = Y[b + i] + ny * (ww + fr);
+                        RX[i] = X[b + i] - nx * (ww - fr * 0.6); RY[i] = Y[b + i] - ny * (ww - fr * 0.6);
+                    }
+                    const g = ctx.createLinearGradient(X[b], Y[b], X[b + n], Y[b + n]);
+                    g.addColorStop(0, hsla(ah, sat, lit, 0.17 * a0));
+                    g.addColorStop(1, hsla(ah + 10, sat, lit, 0.025 * a0));
+                    ctx.beginPath();
+                    ctx.moveTo(LX[0], LY[0]);
+                    for (let i = 1; i < n; i++) ctx.quadraticCurveTo(LX[i], LY[i], (LX[i] + LX[i + 1]) * 0.5, (LY[i] + LY[i + 1]) * 0.5);
+                    ctx.lineTo(LX[n], LY[n]);
+                    ctx.lineTo(RX[n], RY[n]);
+                    for (let i = n - 1; i > 0; i--) ctx.quadraticCurveTo(RX[i], RY[i], (RX[i] + RX[i - 1]) * 0.5, (RY[i] + RY[i - 1]) * 0.5);
+                    ctx.lineTo(RX[0], RY[0]);
+                    ctx.closePath();
+                    ctx.fillStyle = g;
+                    ctx.fill();
+                    ctx.lineWidth = 0.8 * s;
+                    ctx.strokeStyle = hsla(ah, sat, lit + 10, 0.3 * a0);
+                    ctx.stroke();
+                }
+            }
+
+            drawBell(hue, sat, lit, vis) {
+                const PR = this.PR, PY = this.PY;
+                const we = this.we, he = this.he, tau = this.tau, rimY = this.rimY;
+                const fl = this.flash, c = this.c, spin = this.spin;
+                const last = NT - 1;
+                this.toLocal();
+
+                // 가장자리일수록 진해지는 막 (두꺼운 막을 비스듬히 지나는 빛)
+                this.bodyPath();
+                let g = ctx.createRadialGradient(0, -he * 0.6, he * 0.05, 0, -he * 0.3, Math.max(we, he) * 1.1);
+                g.addColorStop(0, hsla(hue, sat, lit + 12, 0.15 * vis));
+                g.addColorStop(0.45, hsla(hue, sat, lit, 0.06 * vis));
+                g.addColorStop(0.8, hsla(hue + 6, sat, lit, 0.12 * vis));
+                g.addColorStop(1, hsla(hue + 10, sat, lit + 4, 0.28 * vis));
+                ctx.fillStyle = g;
+                ctx.fill();
+                ctx.lineWidth = 1.2;
+                ctx.strokeStyle = hsla(hue, sat * 0.8, lit + 16, 0.5 * vis);
+                ctx.stroke();
+
+                // 위에서 오는 빛의 반사 (세계 기준 위쪽을 몸 좌표로 옮긴다)
+                const rho = this.heading + HALF_PI;
+                const hx = -Math.sin(rho) * we * 0.45, hy = -he * 0.55 - Math.cos(rho) * he * 0.25;
+                g = ctx.createRadialGradient(hx, hy, 0, hx, hy, we * 0.55);
+                g.addColorStop(0, hsla(hue - 10, 40, 90, 0.16 * vis));
+                g.addColorStop(1, hsla(hue, 40, 80, 0));
+                ctx.fillStyle = g;
+                ctx.beginPath();
+                ctx.arc(hx, hy, we * 0.55, 0, TWO_PI);
+                ctx.fill();
+
+                // 속 우산
+                ctx.beginPath();
+                ctx.moveTo(-PR[last] * 0.84, rimY);
+                for (let k = last - 1; k >= 0; k--) ctx.lineTo(-PR[k] * 0.84, rimY + (PY[k] - rimY) * 0.62);
+                for (let k = 1; k <= last; k++) ctx.lineTo(PR[k] * 0.84, rimY + (PY[k] - rimY) * 0.62);
+                ctx.lineWidth = 1;
+                ctx.strokeStyle = hsla(hue + 12, sat, lit + 6, 0.13 * vis);
+                ctx.stroke();
+
+                // 방사관 16줄: 짝수는 진하게, 홀수는 옅게. 앞면이 뒷면보다 밝다
+                for (let m = 0; m < 16; m++) {
+                    const psi = spin + m * TWO_PI / 16;
+                    const cp = Math.cos(psi), sp = Math.sin(psi);
+                    const a = (m % 2 === 0 ? 0.26 : 0.1) * (0.55 + 0.45 * sp) * vis;
+                    ctx.beginPath();
+                    ctx.moveTo(PR[1] * cp, PY[1] + PR[1] * sp * tau);
+                    for (let k = 2; k <= last; k++) ctx.lineTo(PR[k] * cp, PY[k] + PR[k] * sp * tau);
+                    ctx.lineWidth = m % 2 === 0 ? 1 : 0.7;
+                    ctx.strokeStyle = hsla(hue + 4, sat, lit + 14, a);
+                    ctx.stroke();
+                }
+
+                // 위도선
+                for (const t of [0.5, 0.8]) {
+                    const k = Math.round(t * last);
+                    ctx.beginPath();
+                    ctx.ellipse(0, PY[k], PR[k], Math.max(0.1, PR[k] * tau), 0, 0, TWO_PI);
+                    ctx.lineWidth = 0.7;
+                    ctx.strokeStyle = hsla(hue, sat, lit + 10, 0.08 * vis);
+                    ctx.stroke();
+                }
+
+                // 꼭대기 가까이 놓인 네 개의 고리
+                const kg = Math.round(0.42 * last), rg = PR[kg], yg = PY[kg];
+                for (let q = 0; q < 4; q++) {
+                    const psi = spin + QUARTER_PI + q * HALF_PI;
+                    const cp = Math.cos(psi), sp = Math.sin(psi);
+                    const gx = rg * 0.5 * cp, gy = yg + rg * 0.5 * sp * tau;
+                    const ga = rg * 0.3;
+                    const open = Math.atan2(-sp * tau, -cp);
+                    ctx.beginPath();
+                    ctx.ellipse(gx, gy, ga, ga * (0.45 + 0.6 * tau), 0, open + 0.9, open + TWO_PI - 0.9);
+                    ctx.lineWidth = ga * 0.32;
+                    ctx.strokeStyle = hsla(hue + 40, sat, lit + 4, 0.3 * this.gonadVis * vis * (0.5 + 0.5 * sp));
+                    ctx.stroke();
+                }
+
+                // 입 쪽의 은은한 심
+                const my = -he * 0.2, mr = we * 0.35;
+                g = ctx.createRadialGradient(0, my, 0, 0, my, mr);
+                g.addColorStop(0, hsla(hue + 20, sat, lit + 8, 0.1 * vis * (0.6 + 0.8 * c)));
+                g.addColorStop(1, hsla(hue + 20, sat, lit, 0));
+                ctx.fillStyle = g;
+                ctx.fillRect(-mr, my - mr, 2 * mr, 2 * mr);
+
+                // 가장자리: 뒤쪽 반은 옅게, 앞쪽 반은 진하게
+                this.rimPath(false);
+                ctx.lineWidth = 1;
+                ctx.strokeStyle = hsla(hue, sat, lit + 10, 0.2 * vis);
+                ctx.stroke();
+                this.rimPath(true);
+                ctx.lineWidth = 1.6;
+                ctx.strokeStyle = hsla(hue, sat, lit + 18, 0.6 * vis);
+                ctx.stroke();
+
+                // 수축이 시작될 때의 섬광: 꺼져 가며 색이 물러난다
+                if (fl > 0.01) {
+                    ctx.lineWidth = 2.2;
+                    ctx.strokeStyle = hsla(hue + 22 - 80 * (1 - fl), 90, 70, 0.75 * fl * vis);
+                    ctx.stroke();
+                }
+
+                // 가장자리의 여덟 감각점
+                for (let q = 0; q < 8; q++) {
+                    const psi = spin + q * QUARTER_PI + QUARTER_PI * 0.5;
+                    const sp = Math.sin(psi);
+                    const rr = this.rimRad(psi);
+                    const a = (0.25 + 0.75 * fl) * (0.35 + 0.65 * Math.max(0, sp)) * vis;
+                    ctx.fillStyle = hsla(hue + 30 - 60 * (1 - fl), 85, 80, a);
+                    ctx.beginPath();
+                    ctx.arc(rr * Math.cos(psi), rimY + rr * sp * tau, 2, 0, TWO_PI);
+                    ctx.fill();
+                }
+
+                ctx.restore();
+            }
+        }
+
+        // ═══════════════════════════════════════════════════════════════════════
+        // 바다: 배경, 빛줄기, 바다 눈, 가까운 부유물
+        // ═══════════════════════════════════════════════════════════════════════
+
+        function makeSea() {
+            snow = [];
+            for (let i = 0; i < MAX_SNOW; i++) {
+                const z = random();
+                snow.push({
+                    x: random(W), y: random(H), z,
+                    sp: lerp(0.35, 1.25, z),
+                    sz: lerp(0.7, 2.6, z * z),
+                    ph: random(TWO_PI),
+                    layer: Math.min(3, Math.floor(z * 4))
+                });
+            }
+            bokeh = [];
+            for (let i = 0; i < MAX_BOKEH; i++) {
+                bokeh.push({ x: random(W), y: random(H), r: random(14, 48), a: random(0.02, 0.05), ph: random(TWO_PI), mix: random() });
+            }
+        }
+
+        function updateSea(h) {
+            const n = Math.round(params.snow), cs = params.current;
+            for (let i = 0; i < n; i++) {
+                const p = snow[i];
+                flowAt(p.x, p.y);
+                p.x += (FX * cs * p.sp + Math.sin(simT * 0.8 + p.ph) * 0.04) * h;
+                p.y += (FY * cs * p.sp + 0.05 * p.sp) * h;
+                if (p.x < -6) p.x += W + 12; else if (p.x > W + 6) p.x -= W + 12;
+                if (p.y < -6) p.y += H + 12; else if (p.y > H + 6) p.y -= H + 12;
+            }
+            const nb = bokehCount();
+            for (let i = 0; i < nb; i++) {
+                const b = bokeh[i];
+                flowAt(b.x, b.y);
+                b.x += (FX * cs * 1.6 + Math.sin(simT * 0.3 + b.ph) * 0.06) * h;
+                b.y += (FY * cs * 1.6 + 0.04) * h;
+                const m = b.r + 4;
+                if (b.x < -m) b.x += W + 2 * m; else if (b.x > W + m) b.x -= W + 2 * m;
+                if (b.y < -m) b.y += H + 2 * m; else if (b.y > H + m) b.y -= H + 2 * m;
+            }
+        }
+
+        function bokehCount() { return Math.min(MAX_BOKEH, Math.round(params.snow / 130)); }
+
+        function drawBackground() {
+            const wh = params.water;
+            const g = ctx.createLinearGradient(0, 0, 0, H);
+            g.addColorStop(0, hsla(wh - 6, 62, 19, 1));
+            g.addColorStop(0.28, hsla(wh, 64, 10, 1));
+            g.addColorStop(0.7, hsla(wh + 10, 70, 4.5, 1));
+            g.addColorStop(1, hsla(wh + 16, 76, 2.2, 1));
+            ctx.fillStyle = g;
+            ctx.fillRect(0, 0, W, H);
+        }
+
+        function drawShafts() {
+            const wh = params.water;
+            const sunX = W * 0.62 + 160 * (noise(77, simT * 0.01) - 0.5), sunY = -700;
+
+            // 수면 쪽 빛
+            const sg = ctx.createRadialGradient(sunX, -260, 0, sunX, -260, 900);
+            sg.addColorStop(0, hsla(wh - 12, 70, 62, 0.16));
+            sg.addColorStop(1, hsla(wh - 12, 70, 40, 0));
+            ctx.fillStyle = sg;
+            ctx.fillRect(0, 0, W, H * 0.7);
+
+            for (let i = 0; i < 7; i++) {
+                const a = Math.pow(noise(i * 13.1, simT * 0.06), 2.2) * 0.17;
+                if (a < 0.004) continue;
+                const topX = W * (0.06 + i * 0.145) + 90 * (noise(i * 5.3 + 40, simT * 0.03) - 0.5);
+                const w0 = 30 + 110 * noise(i * 9.1 + 80, simT * 0.025);
+                const dx = topX - sunX, dy = -sunY;
+                const len = (H * 1.05) / dy;
+                const bx = topX + dx * len, by = H * 1.05;
+                const g = ctx.createLinearGradient(0, 0, 0, H * 0.92);
+                g.addColorStop(0, hsla(wh - 14, 60, 78, a));
+                g.addColorStop(0.55, hsla(wh - 8, 60, 70, a * 0.35));
+                g.addColorStop(1, hsla(wh, 60, 60, 0));
+                ctx.fillStyle = g;
+                // 폭이 다른 사다리꼴 셋을 겹쳐 빛줄기 가장자리를 부드럽게
+                for (const f of [1, 0.66, 0.33]) {
+                    const wt = w0 * f, wb = w0 * 2.6 * f;
+                    ctx.globalAlpha = 0.34;
+                    ctx.beginPath();
+                    ctx.moveTo(topX - wt / 2, 0);
+                    ctx.lineTo(topX + wt / 2, 0);
+                    ctx.lineTo(bx + wb / 2, by);
+                    ctx.lineTo(bx - wb / 2, by);
+                    ctx.closePath();
+                    ctx.fill();
+                }
+                ctx.globalAlpha = 1;
+            }
+        }
+
+        function drawSnow() {
+            const n = Math.round(params.snow);
+            const LA = [0.16, 0.26, 0.38, 0.55];
+            for (let L = 0; L < 4; L++) {
+                ctx.fillStyle = hsla(params.water - 8, 35, 84, LA[L]);
+                for (let i = 0; i < n; i++) {
+                    const p = snow[i];
+                    if (p.layer !== L) continue;
+                    const sz = p.sz * (0.75 + 0.25 * Math.sin(simT * 1.7 + p.ph));
+                    ctx.fillRect(p.x, p.y, sz, sz);
+                }
+            }
+        }
+
+        function drawBokeh() {
+            const nb = bokehCount();
+            for (let i = 0; i < nb; i++) {
+                const b = bokeh[i];
+                const hue = lerpHue(params.water, params.hue, b.mix * 0.6);
+                const g = ctx.createRadialGradient(b.x, b.y, 0, b.x, b.y, b.r);
+                g.addColorStop(0, hsla(hue, 50, 76, b.a));
+                g.addColorStop(0.7, hsla(hue, 50, 70, b.a * 0.6));
+                g.addColorStop(1, hsla(hue, 50, 60, 0));
+                ctx.fillStyle = g;
+                ctx.fillRect(b.x - b.r, b.y - b.r, b.r * 2, b.r * 2);
+            }
+        }
+
+        function drawVignette() {
+            const g = ctx.createRadialGradient(W / 2, H * 0.45, W * 0.32, W / 2, H * 0.5, W * 0.8);
+            g.addColorStop(0, 'rgba(0,0,0,0)');
+            g.addColorStop(1, 'rgba(0,3,10,0.6)');
+            ctx.fillStyle = g;
+            ctx.fillRect(0, 0, W, H);
+        }
+
+        // 그라데이션 줄무늬를 없애는 고정된 필름 결 (시드와 무관)
+        function makeGrain() {
+            const size = 192;
+            const c = document.createElement('canvas');
+            c.width = c.height = size;
+            const g = c.getContext('2d');
+            const img = g.createImageData(size, size);
+            let s = 1234567;
+            for (let i = 0; i < size * size; i++) {
+                s = (s * 1664525 + 1013904223) >>> 0;
+                const v = s / 4294967296;
+                const on = v > 0.5 ? 255 : 0;
+                img.data[i * 4] = img.data[i * 4 + 1] = img.data[i * 4 + 2] = on;
+                img.data[i * 4 + 3] = Math.abs(v - 0.5) * 2 * 9;
+            }
+            g.putImageData(img, 0, 0);
+            document.getElementById('sea-overlay').style.background =
+                'url(' + c.toDataURL('image/png') + ') repeat, ' +
+                'radial-gradient(circle at 50% 47%, rgba(0,3,10,0) 44%, rgba(0,3,10,0.6) 110%)';
+            return ctx.createPattern(c, 'repeat');
+        }
+
+        // ═══════════════════════════════════════════════════════════════════════
+        // 시스템
+        // ═══════════════════════════════════════════════════════════════════════
+
+        function setup() {
+            const canvas = createCanvas(W, H);
+            pixelDensity(1);
+            canvas.parent('canvas-container');
+            ctx = drawingContext;
+            softCanvas = document.createElement('canvas');
+            softCanvas.width = W * SOFT;
+            softCanvas.height = H * SOFT;
+            softCtx = softCanvas.getContext('2d');
+            grainPattern = makeGrain();
+
+            if (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches) paused = true;
+
+            syncUI();
+            initializeSystem();
+            setupStir(canvas.elt);
+            setupDownloads();
+            updatePauseButton();
+
+            document.querySelector('.loading').style.display = 'none';
+        }
+
+        function initializeSystem() {
+            randomSeed(params.seed);
+            noiseSeed(params.seed);
+            noiseDetail(3, 0.5);
+            simT = 0;
+            stirs = [];
+            calibrateFlow();
+            updateFlow();
+
+            // 가장 먼 후보 고르기: 앞에서부터 몇 마리를 보여 줘도 고르게 흩어져 있다
+            jellies = [];
+            const pts = [];
+            for (let k = 0; k < MAX_JELLY; k++) {
+                let best = null, bestD = -1;
+                for (let c = 0; c < 10; c++) {
+                    const x = random(W * 0.05, W * 0.95), y = random(H * 0.06, H * 0.9);
+                    let d = Infinity;
+                    for (const p of pts) {
+                        const dx = p.x - x, dy = (p.y - y) * 1.25;
+                        d = Math.min(d, dx * dx + dy * dy);
+                    }
+                    if (d > bestD) { bestD = d; best = { x, y }; }
+                }
+                pts.push(best);
+                jellies.push(new Jelly(best.x, best.y));
+            }
+            makeSea();
+
+            // 촉수가 물에 자리 잡도록 미리 돌린다
+            for (let i = 0; i < PREROLL; i++) step(1, true);
+            for (const j of jellies) j.appear = 0;
+        }
+
+        function step(h, all) {
+            updateFlow();
+            const nSub = Math.max(1, Math.ceil(h / 0.6)), hs = h / nSub;
+            const fade = 1 - Math.pow(0.965, h);
+            for (let k = 0; k < MAX_JELLY; k++) {
+                const j = jellies[k];
+                j.appear += ((k < params.count ? 1 : 0) - j.appear) * fade;
+                j.active = all || k < params.count || j.appear > 0.003;
+            }
+            for (let s = 0; s < nSub; s++) {
+                simT += hs / 60;
+                for (let k = 0; k < MAX_JELLY; k++) if (jellies[k].active) jellies[k].update(hs);
+            }
+            updateSea(h);
+            const decay = Math.pow(0.965, h);
+            for (const st of stirs) st.life *= decay;
+            stirs = stirs.filter(st => st.life > 0.02);
+        }
+
+        function draw() {
+            if (!paused) step(params.speed, false);
+            render();
+        }
+
+        function render() {
+            const main = ctx;
+            for (const j of jellies) j.ready = j.prep();
+
+            // 부드러운 빛(빛줄기, 빛무리, 번짐, 가까운 부유물)은 1/4 해상도에서 그려 키운다.
+            // 키우는 과정이 그대로 번짐이 되어 더 자연스럽고, 계산은 16분의 1로 줄어든다
+            ctx = softCtx;
+            ctx.setTransform(1, 0, 0, 1, 0, 0);
+            ctx.globalCompositeOperation = 'source-over';
+            ctx.clearRect(0, 0, softCanvas.width, softCanvas.height);
+            ctx.setTransform(SOFT, 0, 0, SOFT, 0, 0);
+            ctx.globalCompositeOperation = 'lighter';
+            ctx.lineCap = ctx.lineJoin = 'round';
+            drawShafts();
+            for (const j of jellies) if (j.ready) j.drawSoft();
+            drawBokeh();
+            ctx = main;
+
+            ctx.setTransform(1, 0, 0, 1, 0, 0);
+            ctx.globalAlpha = 1;
+            ctx.lineCap = ctx.lineJoin = 'round';
+            ctx.globalCompositeOperation = 'source-over';
+            drawBackground();
+
+            // 모든 빛은 더해진다: 겹칠수록 밝아지는 바다
+            ctx.globalCompositeOperation = 'lighter';
+            ctx.imageSmoothingEnabled = true;
+            ctx.imageSmoothingQuality = 'high';
+            ctx.drawImage(softCanvas, 0, 0, W, H);
+            drawSnow();
+            for (const j of jellies) if (j.ready) j.draw();
+            ctx.globalCompositeOperation = 'source-over';
+        }
+
+        // 화면에서는 비네트와 필름 결을 CSS 층이 맡는다. 저장할 때만 캔버스에 구워 넣는다
+        function bakeOverlay() {
+            ctx.setTransform(1, 0, 0, 1, 0, 0);
+            ctx.globalCompositeOperation = 'source-over';
+            drawVignette();
+            ctx.fillStyle = grainPattern;
+            ctx.fillRect(0, 0, W, H);
+        }
+
+        // 캔버스를 끌면 그 자리의 물이 휘저어진다
+        function setupStir(cnv) {
+            let last = null;
+            const toCanvas = e => {
+                const r = cnv.getBoundingClientRect();
+                return { x: (e.clientX - r.left) * W / r.width, y: (e.clientY - r.top) * H / r.height };
+            };
+            cnv.addEventListener('pointerdown', e => {
+                last = toCanvas(e);
+                if (cnv.setPointerCapture) cnv.setPointerCapture(e.pointerId);
+            });
+            cnv.addEventListener('pointermove', e => {
+                if (!last) return;
+                const p = toCanvas(e);
+                const vx = p.x - last.x, vy = p.y - last.y;
+                if (vx * vx + vy * vy < 4) return;
+                const lim = v => Math.max(-4, Math.min(4, v * 0.1));
+                stirs.push({ x: p.x, y: p.y, vx: lim(vx), vy: lim(vy), spin: (Math.random() < 0.5 ? -1 : 1) * 0.004, life: 1 });
+                if (stirs.length > 28) stirs.shift();
+                last = p;
+            });
+            const end = () => { last = null; };
+            cnv.addEventListener('pointerup', end);
+            cnv.addEventListener('pointercancel', end);
+        }
+
+        // ═══════════════════════════════════════════════════════════════════════
+        // UI 핸들러
+        // ═══════════════════════════════════════════════════════════════════════
+
+        function updateParam(paramName, value) {
+            params[paramName] = parseFloat(value);
+            document.getElementById(paramName + '-value').textContent = PARAM_FORMAT[paramName](params[paramName]);
+            if (paramName === 'hue' || paramName === 'spread' || paramName === 'water') updatePalettePreview();
+        }
+
+        function updatePalettePreview() {
+            const h = params.hue, sp = params.spread / 2, wh = params.water;
+            document.getElementById('palette-preview').style.background =
+                'linear-gradient(90deg, hsl(' + (h - sp) + ',75%,64%), hsl(' + h + ',75%,68%), hsl(' + (h + sp) + ',75%,64%)) center / 88% 36% no-repeat, ' +
+                'linear-gradient(180deg, hsl(' + (wh - 6) + ',62%,19%), hsl(' + (wh + 10) + ',70%,5%))';
+        }
+
+        function syncUI() {
+            for (const key of Object.keys(PARAM_FORMAT)) {
+                document.getElementById(key).value = params[key];
+                document.getElementById(key + '-value').textContent = PARAM_FORMAT[key](params[key]);
+            }
+            updatePalettePreview();
+            updateSeedDisplay();
+        }
+
+        function regenerate() {
+            initializeSystem();
+            setStatus('');
+        }
+
+        function togglePause() {
+            paused = !paused;
+            updatePauseButton();
+        }
+
+        function updatePauseButton() {
+            document.getElementById('pause-button').textContent = paused ? '▶ 재생' : '❚❚ 일시정지';
+        }
+
+        function setStatus(text) {
+            document.getElementById('status').textContent = text;
+        }
+
+        // PNG 저장: 일반 브라우저에서는 바로 내려받고, Claude 아티팩트 안에서는 저장 기능을 빌려 쓴다
+        let downloads = null, downloadState = 'local';
+        function setupDownloads() {
+            if (!(window.claude && typeof window.claude.use === 'function')) return;
+            downloadState = 'pending';
+            window.claude.use('downloads').then(ns => {
+                downloads = ns;
+                downloadState = ns ? 'ready' : 'unavailable';
+                if (!ns) document.getElementById('download-button').style.display = 'none';
+            }).catch(() => {
+                downloadState = 'unavailable';
+                document.getElementById('download-button').style.display = 'none';
+            });
+        }
+
+        function downloadPNG() {
+            const name = 'jellyfish-seed-' + params.seed;
+            if (downloadState === 'local') { bakeOverlay(); saveCanvas(name, 'png'); return; }
+            if (downloadState === 'pending') { setStatus('저장 기능을 준비하고 있어요. 잠시 뒤 다시 눌러 주세요.'); return; }
+            if (downloadState !== 'ready') { setStatus('이 화면에서는 PNG 저장을 쓸 수 없어요.'); return; }
+            bakeOverlay();
+            const url = document.querySelector('#canvas-container canvas').toDataURL('image/png');
+            const bin = atob(url.split(',')[1]);
+            const bytes = new Uint8Array(bin.length);
+            for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+            downloads.save({ filename: name + '.png', data: bytes })
+                .then(() => setStatus('PNG를 저장했어요.'))
+                .catch(err => {
+                    const code = err && err.code;
+                    setStatus(code === 'declined' ? '저장을 취소했어요.' : '저장하지 못했어요. (' + (code || '오류') + ')');
+                });
+        }
+
+        // ═══════════════════════════════════════════════════════════════════════
+        // SEED CONTROL FUNCTIONS - ALWAYS KEEP THESE
+        // ═══════════════════════════════════════════════════════════════════════
+
+        function updateSeedDisplay() {
+            document.getElementById('seed-input').value = params.seed;
+        }
+
+        function updateSeed() {
+            let input = document.getElementById('seed-input');
+            let newSeed = parseInt(input.value);
+            if (newSeed && newSeed > 0) {
+                params.seed = newSeed;
+                initializeSystem();
+            } else {
+                updateSeedDisplay();
+            }
+        }
+
+        function previousSeed() {
+            params.seed = Math.max(1, params.seed - 1);
+            updateSeedDisplay();
+            initializeSystem();
+        }
+
+        function nextSeed() {
+            params.seed = params.seed + 1;
+            updateSeedDisplay();
+            initializeSystem();
+        }
+
+        function randomSeedAndUpdate() {
+            params.seed = Math.floor(Math.random() * 999999) + 1;
+            updateSeedDisplay();
+            initializeSystem();
+        }
+
+        function resetParameters() {
+            params = {...defaultParams};
+            syncUI();
+            initializeSystem();
+            setStatus('');
+        }
+
+        window.addEventListener('load', function() {
+            updateSeedDisplay();
+        });
+    </script>
+</body>
+</html>

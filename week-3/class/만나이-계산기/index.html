@@ -1,0 +1,378 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>만 나이 계산기</title>
+  <script src="https://cdn.tailwindcss.com/3.4.16"></script>
+  <!-- ⚠️ 모든 CDN은 버전 고정. Babel 은 반드시 7.x -->
+  <script src="https://unpkg.com/react@18.3.1/umd/react.development.js" crossorigin></script>
+  <script src="https://unpkg.com/react-dom@18.3.1/umd/react-dom.development.js" crossorigin></script>
+  <script src="https://unpkg.com/@babel/standalone@7.25.9/babel.min.js"></script>
+  <link rel="preconnect" href="https://cdn.jsdelivr.net">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css">
+  <style>
+    body { font-family: 'Pretendard', system-ui, -apple-system, sans-serif; }
+    @keyframes pop { 0% { transform: scale(.85); opacity: 0 } 100% { transform: scale(1); opacity: 1 } }
+    .pop { animation: pop .35s cubic-bezier(.2,.9,.3,1.3) both; }
+    @keyframes fade { from { opacity: 0 } to { opacity: 1 } }
+    .fade { animation: fade .2s ease-out both; }
+  </style>
+</head>
+<body class="bg-stone-50 text-stone-900 antialiased">
+  <div id="root"></div>
+  <script type="text/babel">
+    // ========================================
+    // React Hooks
+    // ========================================
+    const { useState, useMemo, useEffect, useRef } = React;
+
+    // ========================================
+    // 🎨 Design System Components
+    // ========================================
+    function Button({ variant = 'primary', size = 'md', disabled = false, onClick, className = '', children, type = 'button', ...rest }) {
+      const base = 'inline-flex items-center justify-center font-semibold rounded-xl transition focus:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 disabled:opacity-40 disabled:cursor-not-allowed';
+      const variants = {
+        primary: 'bg-rose-600 text-white hover:bg-rose-700 focus-visible:ring-rose-500',
+        secondary: 'bg-white text-stone-800 border border-stone-300 hover:bg-stone-100 focus-visible:ring-stone-400',
+        danger: 'bg-red-600 text-white hover:bg-red-700 focus-visible:ring-red-500',
+        ghost: 'text-stone-600 hover:bg-stone-200/60 focus-visible:ring-stone-400',
+      };
+      const sizes = { sm: 'text-sm px-3 py-1.5', md: 'text-base px-4 py-2.5', lg: 'text-lg px-6 py-3' };
+      return (
+        <button type={type} disabled={disabled} onClick={onClick} className={`${base} ${variants[variant]} ${sizes[size]} ${className}`} {...rest}>
+          {children}
+        </button>
+      );
+    }
+
+    function Input({ id, type = 'text', label, value, onChange, placeholder, error, disabled = false, hint, className = '', ...rest }) {
+      return (
+        <div className={className}>
+          {label && <label htmlFor={id} className="block text-sm font-semibold text-stone-700 mb-1.5">{label}</label>}
+          <input
+            id={id}
+            type={type}
+            value={value}
+            onChange={onChange}
+            placeholder={placeholder}
+            disabled={disabled}
+            aria-invalid={!!error}
+            aria-describedby={error ? `${id}-error` : hint ? `${id}-hint` : undefined}
+            className={`w-full rounded-xl border bg-white px-4 py-3 text-lg tabular-nums outline-none transition focus:ring-2 disabled:bg-stone-100 ${error ? 'border-red-400 focus:ring-red-200' : 'border-stone-300 focus:border-rose-400 focus:ring-rose-100'}`}
+            {...rest}
+          />
+          {error
+            ? <p id={`${id}-error`} role="alert" className="mt-1.5 text-sm text-red-600">{error}</p>
+            : hint && <p id={`${id}-hint`} className="mt-1.5 text-sm text-stone-500">{hint}</p>}
+        </div>
+      );
+    }
+
+    function Card({ className = '', children }) {
+      return <div className={`rounded-2xl bg-white shadow-sm ring-1 ring-stone-200 p-5 sm:p-6 ${className}`}>{children}</div>;
+    }
+
+    function Badge({ tone = 'stone', className = '', children }) {
+      const tones = {
+        stone: 'bg-stone-100 text-stone-700',
+        rose: 'bg-rose-100 text-rose-700',
+        green: 'bg-emerald-100 text-emerald-700',
+        amber: 'bg-amber-100 text-amber-800',
+      };
+      return <span className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-semibold ${tones[tone]} ${className}`}>{children}</span>;
+    }
+
+    function Modal({ isOpen, onClose, title, size = 'md', children }) {
+      const panelRef = useRef(null);
+      useEffect(() => {
+        if (!isOpen) return;
+        const onKey = (e) => e.key === 'Escape' && onClose();
+        document.addEventListener('keydown', onKey);
+        panelRef.current?.focus();
+        return () => document.removeEventListener('keydown', onKey);
+      }, [isOpen, onClose]);
+      if (!isOpen) return null;
+      const sizes = { sm: 'max-w-sm', md: 'max-w-lg', lg: 'max-w-2xl' };
+      return (
+        <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-4 fade" onClick={onClose}>
+          <div className="absolute inset-0 bg-stone-900/40" aria-hidden="true" />
+          <div
+            ref={panelRef}
+            tabIndex={-1}
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="modal-title"
+            onClick={(e) => e.stopPropagation()}
+            className={`relative w-full ${sizes[size]} rounded-2xl bg-white p-6 shadow-xl outline-none`}
+          >
+            <div className="flex items-start justify-between gap-4 mb-4">
+              <h2 id="modal-title" className="text-lg font-bold">{title}</h2>
+              <button onClick={onClose} aria-label="닫기" className="rounded-lg p-1 text-stone-400 hover:bg-stone-100 hover:text-stone-700">✕</button>
+            </div>
+            {children}
+          </div>
+        </div>
+      );
+    }
+
+    // ========================================
+    // 🧮 Date / Age Utilities
+    // ========================================
+    // 'YYYY-MM-DD' 문자열을 연·월·일 숫자로 다룬다 (시간대 영향 없음)
+    const pad = (n) => String(n).padStart(2, '0');
+    const toISO = (d) => `${d.y}-${pad(d.m)}-${pad(d.d)}`;
+    const todayISO = () => { const t = new Date(); return toISO({ y: t.getFullYear(), m: t.getMonth() + 1, d: t.getDate() }); };
+
+    function parseISO(str) {
+      const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(str || '');
+      if (!m) return null;
+      const d = { y: +m[1], m: +m[2], d: +m[3] };
+      const check = new Date(Date.UTC(d.y, d.m - 1, d.d));
+      if (check.getUTCFullYear() !== d.y || check.getUTCMonth() !== d.m - 1 || check.getUTCDate() !== d.d) return null;
+      return d;
+    }
+
+    const isLeap = (y) => (y % 4 === 0 && y % 100 !== 0) || y % 400 === 0;
+    const cmp = (a, b) => (a.y - b.y) || (a.m - b.m) || (a.d - b.d);
+    const dayNum = (d) => Date.UTC(d.y, d.m - 1, d.d) / 86400000;
+    const diffDays = (a, b) => dayNum(b) - dayNum(a);
+
+    // 해당 연도에 나이를 먹는 날. 2월 29일생은 평년엔 3월 1일에 나이를 먹는다 (민법 기간 계산)
+    function birthdayIn(birth, year) {
+      if (birth.m === 2 && birth.d === 29 && !isLeap(year)) return { y: year, m: 3, d: 1 };
+      return { y: year, m: birth.m, d: birth.d };
+    }
+
+    function manAge(birth, ref) {
+      let age = ref.y - birth.y;
+      if (cmp(ref, birthdayIn(birth, ref.y)) < 0) age -= 1;
+      return age;
+    }
+
+    // 만 N세가 되는 날
+    const dateOfManAge = (birth, n) => birthdayIn(birth, birth.y + n);
+
+    const ZODIAC = ['원숭이', '닭', '개', '돼지', '쥐', '소', '호랑이', '토끼', '용', '뱀', '말', '양'];
+    const ZODIAC_EMOJI = ['🐒', '🐓', '🐕', '🐖', '🐭', '🐂', '🐅', '🐇', '🐉', '🐍', '🐎', '🐑'];
+    const WEEKDAY = ['일', '월', '화', '수', '목', '금', '토'];
+    const weekday = (d) => WEEKDAY[new Date(Date.UTC(d.y, d.m - 1, d.d)).getUTCDay()];
+    const fmt = (d) => `${d.y}년 ${d.m}월 ${d.d}일 (${weekday(d)})`;
+    const comma = (n) => n.toLocaleString('ko-KR');
+
+    function computeAll(birth, ref) {
+      const man = manAge(birth, ref);
+      const yearAge = ref.y - birth.y;
+      const thisYearBd = birthdayIn(birth, ref.y);
+      const isBirthday = cmp(ref, thisYearBd) === 0;
+      const nextBd = cmp(ref, thisYearBd) < 0 ? thisYearBd : birthdayIn(birth, ref.y + 1);
+      const lastBd = dateOfManAge(birth, man);
+      const daysToNext = diffDays(ref, nextBd);
+      const progress = man >= 0 ? diffDays(lastBd, ref) / diffDays(lastBd, nextBd) : 0;
+
+      const milestones = [
+        { label: '성년 (민법)', basis: '만 19세', date: dateOfManAge(birth, 19) },
+        { label: '술·담배 구매 (청소년보호법)', basis: '연 나이 19세', date: { y: birth.y + 19, m: 1, d: 1 } },
+        { label: '운전면허 (1·2종 보통)', basis: '만 18세', date: dateOfManAge(birth, 18) },
+        { label: '선거권', basis: '만 18세', date: dateOfManAge(birth, 18) },
+        { label: '지하철 경로우대', basis: '만 65세', date: dateOfManAge(birth, 65) },
+      ].map((m) => ({ ...m, done: cmp(ref, m.date) >= 0, dday: diffDays(ref, m.date) }));
+
+      return {
+        man, yearAge, koreanAge: yearAge + 1,
+        isBirthday, nextBd, daysToNext, progress,
+        daysLived: diffDays(birth, ref),
+        zodiacIdx: birth.y % 12,
+        nextAge: man + 1,
+        milestones,
+      };
+    }
+
+    // ========================================
+    // 🧩 Common / Layout Components
+    // ========================================
+    function Header({ onInfo }) {
+      return (
+        <header className="flex items-center justify-between gap-4">
+          <div>
+            <p className="text-sm font-semibold text-rose-600">2023.6.28 만 나이 통일법 기준</p>
+            <h1 className="mt-1 text-3xl sm:text-4xl font-extrabold tracking-tight">만 나이 계산기</h1>
+          </div>
+          <Button variant="secondary" size="sm" onClick={onInfo} aria-haspopup="dialog">만 나이란?</Button>
+        </header>
+      );
+    }
+
+    function Footer() {
+      return (
+        <footer className="pt-2 pb-8 text-center text-xs leading-relaxed text-stone-400">
+          띠는 양력 출생 연도 기준이에요. 1–2월 설 이전 출생자는 음력 기준 띠가 다를 수 있어요.<br />
+          참고용 계산이며 법적 효력은 관련 법령을 확인하세요.
+        </footer>
+      );
+    }
+
+    function AgeTile({ label, value, desc, highlight = false }) {
+      return (
+        <div className={`rounded-2xl p-4 sm:p-5 ${highlight ? 'bg-rose-600 text-white sm:col-span-1' : 'bg-white ring-1 ring-stone-200'}`}>
+          <p className={`text-sm font-semibold ${highlight ? 'text-rose-100' : 'text-stone-500'}`}>{label}</p>
+          <p className="mt-1 pop" key={value}>
+            <span className="text-4xl sm:text-5xl font-extrabold tabular-nums">{value}</span>
+            <span className="ml-1 text-lg font-bold">세</span>
+          </p>
+          <p className={`mt-2 text-xs leading-snug ${highlight ? 'text-rose-100' : 'text-stone-500'}`}>{desc}</p>
+        </div>
+      );
+    }
+
+    // ========================================
+    // 📄 Page Components
+    // ========================================
+    function CalculatorPage() {
+      const [birthStr, setBirthStr] = useState('');
+      const [refStr, setRefStr] = useState(todayISO());
+
+      const birth = parseISO(birthStr);
+      const ref = parseISO(refStr);
+
+      let birthError = '';
+      if (birthStr && !birth) birthError = '올바른 날짜를 입력해 주세요.';
+      else if (birth && birth.y < 1900) birthError = '1900년 이후 날짜를 입력해 주세요.';
+      else if (birth && ref && cmp(birth, ref) > 0) birthError = '생년월일이 기준일보다 늦어요.';
+      const refError = refStr && !ref ? '올바른 날짜를 입력해 주세요.' : '';
+
+      const result = useMemo(
+        () => (birth && ref && !birthError && !refError ? computeAll(birth, ref) : null),
+        [birthStr, refStr, birthError, refError]
+      );
+      const isToday = refStr === todayISO();
+
+      return (
+        <main className="space-y-5">
+          <Card>
+            <div className="grid gap-4 sm:grid-cols-2">
+              <Input id="birth" type="date" label="생년월일" value={birthStr} min="1900-01-01" max="2100-12-31"
+                onChange={(e) => setBirthStr(e.target.value)} error={birthError} hint="양력 기준으로 입력하세요" />
+              <div>
+                <Input id="ref" type="date" label="기준일" value={refStr} min="1900-01-01" max="2100-12-31"
+                  onChange={(e) => setRefStr(e.target.value)} error={refError}
+                  hint={isToday ? '오늘 날짜예요' : '특정 날짜 기준 나이도 볼 수 있어요'} />
+                {!isToday && (
+                  <Button variant="ghost" size="sm" className="mt-1 -ml-2" onClick={() => setRefStr(todayISO())}>오늘로 되돌리기</Button>
+                )}
+              </div>
+            </div>
+          </Card>
+
+          {!result ? (
+            <Card className="text-center py-12">
+              <p className="text-5xl" aria-hidden="true">🎂</p>
+              <p className="mt-3 font-semibold text-stone-700">생년월일을 입력하면 바로 계산돼요</p>
+              <p className="mt-1 text-sm text-stone-500">만 나이 · 연 나이 · 세는 나이를 한 번에 보여드려요</p>
+            </Card>
+          ) : (
+            <section aria-live="polite" className="space-y-5">
+              {result.isBirthday && (
+                <div className="rounded-2xl bg-amber-100 px-5 py-4 text-amber-900 font-semibold pop">
+                  🎉 {isToday ? '오늘' : '이날'}은 생일이에요! 만 {result.man}세가 {isToday ? '되었어요' : '되는 날이에요'}.
+                </div>
+              )}
+
+              <div className="grid gap-3 sm:grid-cols-3">
+                <AgeTile highlight label="만 나이" value={result.man} desc="법적·공식 나이. 생일이 지나야 한 살 더해요." />
+                <AgeTile label="연 나이" value={result.yearAge} desc="올해 − 출생연도. 병역법·청소년보호법에서 사용해요." />
+                <AgeTile label="세는 나이" value={result.koreanAge} desc="태어나자마자 1살, 1월 1일마다 +1. 일상 관습 나이." />
+              </div>
+
+              <Card>
+                <div className="flex flex-wrap items-baseline justify-between gap-2">
+                  <h2 className="font-bold">다음 생일까지</h2>
+                  <p className="text-sm text-stone-500">{fmt(result.nextBd)} · 만 {result.nextAge}세</p>
+                </div>
+                <p className="mt-2 text-3xl font-extrabold text-rose-600 tabular-nums">
+                  {result.isBirthday ? '1년 남음' : `D-${result.daysToNext}`}
+                </p>
+                <div className="mt-3 h-2.5 rounded-full bg-stone-100 overflow-hidden"
+                  role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(result.progress * 100)} aria-label="올해 생일 사이 진행률">
+                  <div className="h-full rounded-full bg-rose-500 transition-all duration-500" style={{ width: `${Math.max(2, result.progress * 100)}%` }} />
+                </div>
+                {birth.m === 2 && birth.d === 29 && (
+                  <p className="mt-3 text-xs text-stone-500">2월 29일생은 평년에는 3월 1일에 나이를 먹어요.</p>
+                )}
+              </Card>
+
+              <div className="grid gap-3 grid-cols-2">
+                <Card className="!p-4 sm:!p-5">
+                  <p className="text-sm font-semibold text-stone-500">살아온 날</p>
+                  <p className="mt-1 text-2xl font-extrabold tabular-nums">{comma(result.daysLived)}<span className="ml-0.5 text-base font-bold">일</span></p>
+                  <p className="mt-1 text-xs text-stone-500">약 {comma(Math.floor(result.daysLived / 7))}주</p>
+                </Card>
+                <Card className="!p-4 sm:!p-5">
+                  <p className="text-sm font-semibold text-stone-500">띠</p>
+                  <p className="mt-1 text-2xl font-extrabold">
+                    <span aria-hidden="true">{ZODIAC_EMOJI[result.zodiacIdx]}</span> {ZODIAC[result.zodiacIdx]}띠
+                  </p>
+                  <p className="mt-1 text-xs text-stone-500">{birth.y}년생</p>
+                </Card>
+              </div>
+
+              <Card>
+                <h2 className="font-bold mb-3">나이 기준 주요 날짜</h2>
+                <ul className="divide-y divide-stone-100">
+                  {result.milestones.map((m) => (
+                    <li key={m.label} className="flex items-center justify-between gap-3 py-3">
+                      <div className="min-w-0">
+                        <p className="font-semibold text-stone-800">{m.label}</p>
+                        <p className="text-xs text-stone-500">{m.basis} · {fmt(m.date)}부터</p>
+                      </div>
+                      {m.done
+                        ? <Badge tone="green">가능</Badge>
+                        : <Badge tone="rose" className="tabular-nums">D-{comma(m.dday)}</Badge>}
+                    </li>
+                  ))}
+                </ul>
+              </Card>
+            </section>
+          )}
+        </main>
+      );
+    }
+
+    function InfoContent() {
+      return (
+        <div className="space-y-3 text-sm leading-relaxed text-stone-700">
+          <p>2023년 6월 28일부터 <b>행정기본법·민법 개정</b>으로 법령·계약·공문서의 나이는 별도 규정이 없으면 <b>만 나이</b>로 통일됐어요.</p>
+          <ul className="space-y-2">
+            <li><Badge tone="rose">만 나이</Badge> 출생일을 0세로 시작해 생일마다 1살 더해요.</li>
+            <li><Badge tone="amber">연 나이</Badge> 현재 연도 − 출생 연도. 병역법, 청소년보호법(술·담배) 등 일부 법은 아직 연 나이를 써요.</li>
+            <li><Badge>세는 나이</Badge> 태어나면 1살, 매년 1월 1일마다 1살. 법적 효력은 없어요.</li>
+          </ul>
+        </div>
+      );
+    }
+
+    // ========================================
+    // 🚀 App Component
+    // ========================================
+    function App() {
+      const [infoOpen, setInfoOpen] = useState(false);
+      return (
+        <div className="mx-auto max-w-2xl px-4 py-8 sm:py-12 space-y-6">
+          <Header onInfo={() => setInfoOpen(true)} />
+          <CalculatorPage />
+          <Footer />
+          <Modal isOpen={infoOpen} onClose={() => setInfoOpen(false)} title="만 나이 통일법">
+            <InfoContent />
+            <Button className="mt-5 w-full" onClick={() => setInfoOpen(false)}>확인</Button>
+          </Modal>
+        </div>
+      );
+    }
+
+    // ========================================
+    // Rendering
+    // ========================================
+    ReactDOM.createRoot(document.getElementById('root')).render(<App />);
+  </script>
+</body>
+</html>
